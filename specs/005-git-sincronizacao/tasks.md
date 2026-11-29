@@ -68,11 +68,11 @@ estados e bloqueio de edição no núcleo; nenhuma história começa antes desta
 
 ### Implementação
 
-- [ ] T013 Implementar `src-tauri/src/github/credentials.rs` e `src-tauri/src/github/config.rs` (client ID, URLs base) até T007 passar
+- [ ] T013 Implementar `src-tauri/src/github/credentials.rs` e `src-tauri/src/github/config.rs` (client ID, URLs base) com os campos de [data-model.md Credential](data-model.md#credential-cofre-do-sistema-nunca-em-disco-do-projeto) — `Credential.accessToken`, `Credential.accessExpiresAt`, `Credential.refreshToken`, `Credential.refreshExpiresAt`, `Credential.login`, `Credential.userId` — até T007 passar
 - [ ] T014 Implementar cliente HTTP base em `src-tauri/src/github/api.rs` (`ureq` + `rustls` da 003, *timeouts*, `Authorization` só dentro do núcleo, erros mapeados para `network`/`rate_limited`/`auth_required` sem corpo nem cabeçalhos)
-- [ ] T015 Implementar `src-tauri/src/sync/repo.rs` (abrir isolado, RemoteInfo, ahead, commit local com `SyncCommit`) até T008 passar
-- [ ] T016 Implementar `src-tauri/src/sync/safety.rs` até T009 passar
-- [ ] T017 Implementar `src-tauri/src/sync/mod.rs`: máquina de estados, trava, `sync_status`, `subscribe_sync` e evento `SyncUpdate` de [contracts/ipc.md](contracts/ipc.md#sincronização), até T010 e T012 passarem
+- [ ] T015 Implementar `src-tauri/src/sync/repo.rs` (abrir isolado, ahead, commit) com [data-model.md RemoteInfo](data-model.md#remoteinfo-derivado-do-gitconfig-do-clone) — `RemoteInfo.url`, `RemoteInfo.owner`, `RemoteInfo.repo`, `RemoteInfo.branch` — e [data-model.md SyncCommit](data-model.md#synccommit-commit-criado-pelo-app) — `SyncCommit.mensagem`, `SyncCommit.autor/committer`, `SyncCommit.pais` — até T008 passar
+- [ ] T016 Implementar `src-tauri/src/sync/safety.rs` com [data-model.md Limites do repositório](data-model.md#limites-do-repositório-r7) até T009 passar
+- [ ] T017 Implementar `src-tauri/src/sync/mod.rs`: máquina de estados com [data-model.md SyncState](data-model.md#syncstate-memória-do-núcleo) — `SyncState.phase`, `SyncState.ahead`, `SyncState.lastSyncAt`, `SyncState.nextRetryAt`, `SyncState.editable` —, trava, `sync_status`, `subscribe_sync` e evento `SyncUpdate` de [contracts/ipc.md](contracts/ipc.md#sincronização), até T010 e T012 passarem
 - [ ] T018 Ligar `edit_file` em `src-tauri/src/commands.rs` a `SyncState.editable` (`edit_blocked`), até T011 passar; sem regressão em `src-tauri/tests/perf_preview.rs`
 - [ ] T019 [P] Testes em `src/ipc.test.ts` e depois tipos/funções em `src/ipc.ts` para todos os comandos, erros, `Warning.code` e o evento de [contracts/ipc.md](contracts/ipc.md)
 - [ ] T020 [P] Testes em `src/sync/status.test.ts`, depois `src/sync/status.ts`: indicador de estado (Verificando, Recebendo, Sincronizado, Offline, Login necessário, contagem `ahead`) e editor CodeMirror em `readOnly` quando `SyncState.editable` é falso, ainda legível e com comentários habilitados
@@ -128,18 +128,18 @@ passos 4, 5, 10).
 
 - [ ] T035 [P] [US2] Testes em `src-tauri/tests/sync_merge.rs` (`.typ`): edições em trechos diferentes → ambas; mesmo trecho → as duas inserções ficam e `SyncSummary.sameSpanEdits` de [data-model.md](data-model.md#syncsummary) traz `{ path, quote }`; `.typ` remoto ≠ `Doc` remoto (edição fora do Prelo) reconciliado como autor "externo"; toque em trecho editado localmente → `ConflictChoice` `external_typ`; SC-002: 100 rodadas com semente fixa, 0 marcas de conflito (`<<<<<<<`, `=======`, `>>>>>>>`), `.typ` compila com o typst embutido e com o `typst` CLI quando disponível
 - [ ] T036 [P] [US2] Testes unitários em `src-tauri/src/review/merge.rs`: `review.json` por chave — união de conversas e mensagens por id, estado pelo `statusAt` mais recente, lápides de conversa e de mensagem vencem respostas e mudanças de estado concorrentes (emenda de `specs/004-comentarios/data-model.md`); entrada inválida de um lado tratada como na 004 (FR-030 a FR-034 da 004), sem abortar
-- [ ] T037 [P] [US2] Testes unitários em `src-tauri/src/sync/merge.rs`: `.prelo/project.json` por chave, `owner` divergente → mais antigo fica + `owner_conflict`; outros arquivos alterados dos dois lados → `ConflictChoice` com campos de [data-model.md ConflictChoice](data-model.md#conflictchoice) — `ConflictChoice.id`, `ConflictChoice.path`, `ConflictChoice.kind`, `ConflictChoice.mine`/`ConflictChoice.theirs` (texto ≤ 200 KiB, `null` para binário); `resolve_choice` `mine`/`theirs` e o descartado alcançável no histórico; arquivos alterados de um lado só aplicados sem pergunta
-- [ ] T038 [P] [US2] Testes do fluxo de Salvar em `src-tauri/tests/sync_merge.rs`: ordem de FR-016 (commit local antes de qualquer rede; edição bloqueada até o fim); nada mudou → sem commit e "tudo sincronizado" (FR-018); commit de mesclagem com 2 pais e mensagem/autor de `SyncCommit` ([data-model.md](data-model.md#synccommit-commit-criado-pelo-app)); push recusado por avanço → 3 tentativas e depois `push_rejected`; histórico divergente (force-push alheio) → `diverged`, nada enviado, nada perdido; com `choices_pending` o Salvar para e continua após o último `resolve_choice`; mesmo cenário pelo plano B contra T006 se T001 decidir pela API Git Data
-- [ ] T039 [P] [US2] Testes unitários em `src-tauri/src/sync/summary.rs`: `SyncSummary.byPerson` de [data-model.md](data-model.md#syncsummary) agrupado por autor (commits, `newThreads`, `resolvedThreads`) entre o ref antigo e o novo; nada recebido → sem resumo
+- [ ] T037 [P] [US2] Testes unitários em `src-tauri/src/sync/merge.rs`: `.prelo/project.json` por chave, `owner` divergente → mais antigo fica + `owner_conflict`; outros arquivos alterados dos dois lados → `ConflictChoice` com campos de [data-model.md ConflictChoice](data-model.md#conflictchoice) — `ConflictChoice.id`, `ConflictChoice.path`, `ConflictChoice.kind`, `ConflictChoice.mine`/`ConflictChoice.theirs` (texto ≤ 200 KiB; binário e texto > 200 KiB → `kind: "binary"` e `null`); `resolve_choice` `mine`/`theirs` e o descartado alcançável no histórico; arquivos alterados de um lado só aplicados sem pergunta
+- [ ] T038 [US2] Testes do fluxo de Salvar em `src-tauri/tests/sync_merge.rs` (depois de T035, mesmo arquivo): ordem de FR-016 e [research.md R6](research.md#r6-salvar-e-encerramento-forçado) (arquivos no disco antes da rede; **nenhum commit antes do fetch** com rede disponível; edição bloqueada até o fim); remoto sem avanço → 1 commit com 1 pai; remoto avançado → 1 commit com 2 pais (`HEAD`, remoto) e mensagem/autor de `SyncCommit` ([data-model.md](data-model.md#synccommit-commit-criado-pelo-app)); nada mudou → sem commit e "tudo sincronizado" (FR-018); branch atual diferente da padrão → sincroniza com a de mesmo nome no remoto, sem trocar de branch; arquivo grande (figura de 50 MiB) emite `SyncUpdate.progress` com `done`/`total`; push recusado por avanço → 3 tentativas e depois `push_rejected`; histórico divergente (force-push alheio) → `diverged`, nada enviado, nada perdido; com `choices_pending` o Salvar para e continua após o último `resolve_choice`; mesmo cenário pelo plano B contra T006 se T001 decidir pela API Git Data
+- [ ] T039 [P] [US2] Testes unitários em `src-tauri/src/sync/summary.rs`: `SyncSummary.byPerson` e `SyncSummary.choices` (escolhas pendentes) de [data-model.md](data-model.md#syncsummary) agrupado por autor (commits, `newThreads`, `resolvedThreads`) entre o ref antigo e o novo; nada recebido → sem resumo; relógio local adiantado ou atrasado não muda a mesclagem nem o agrupamento
 - [ ] T040 [P] [US2] Testes em `src/sync/summary.test.ts`: resumo por pessoa fechável, aviso de mesmo trecho, diálogo "manter o meu" / "manter o recebido" (texto lado a lado; binário com tamanho e data)
 
 ### Implementação
 
 - [ ] T041 [US2] Implementar `src-tauri/src/review/merge.rs` até T036 passar
-- [ ] T042 [US2] Implementar `src-tauri/src/sync/merge.rs` ([research.md R4](research.md#r4-mesclagem-própria-não-git-merge)): base = *merge-base* via `gix`; `.typ` pela união dos updates `.prelo/crdt/<id>.yjs` e `.typ` gerado do `Doc`; `.prelo/*.json` por chave; escolhas; tudo validado por `src-tauri/src/sync/safety.rs` e pelas regras da 004 antes de gravar (FR-027), até T035 e T037 passarem
+- [ ] T042 [US2] Implementar `src-tauri/src/sync/merge.rs` ([research.md R4](research.md#r4-mesclagem-própria-não-git-merge)): base = *merge-base* entre `HEAD` e o remoto via `gix`, lado local = *worktree* gravado no disco ([research.md R6](research.md#r6-salvar-e-encerramento-forçado)); escolhas com [data-model.md ConflictChoice](data-model.md#conflictchoice) — `ConflictChoice.id`, `ConflictChoice.path`, `ConflictChoice.kind`, `ConflictChoice.mine`/`ConflictChoice.theirs` (texto > 200 KiB vira `binary`); `.typ` pela união dos updates `.prelo/crdt/<id>.yjs` e `.typ` gerado do `Doc`; `.prelo/*.json` por chave; escolhas; tudo validado por `src-tauri/src/sync/safety.rs` e pelas regras da 004 antes de gravar (FR-027), até T035 e T037 passarem
 - [ ] T043 [US2] Implementar `src-tauri/src/sync/push.rs` conforme T001 (nativo `gix` ou API Git Data com `force: false`; no plano B, adotar o commit do GitHub como local se o SHA diferir)
-- [ ] T044 [US2] Implementar `src-tauri/src/sync/summary.rs` até T039 passar
-- [ ] T045 [US2] Implementar `sync_now` e `resolve_choice` em `src-tauri/src/sync/mod.rs` e registrá-los em `src-tauri/src/commands.rs`, com `SyncUpdate.progress` (`commit`, `fetch`, `merge`, `push`), até T038 passar
+- [ ] T044 [US2] Implementar `src-tauri/src/sync/summary.rs` com [data-model.md SyncSummary](data-model.md#syncsummary) — `SyncSummary.byPerson`, `SyncSummary.sameSpanEdits`, `SyncSummary.choices` — até T039 passar
+- [ ] T045 [US2] Implementar `sync_now` e `resolve_choice` em `src-tauri/src/sync/mod.rs` e registrá-los em `src-tauri/src/commands.rs`, na ordem de [research.md R6](research.md#r6-salvar-e-encerramento-forçado) (disco → fetch → mesclar → commit → push; sem rede → commit local de 1 pai e `offline`), com `SyncUpdate.progress` (`fetch`, `merge`, `commit`, `push`) e `choices_pending` levando `SyncSummary.choices` de [data-model.md](data-model.md#syncsummary), até T038 passar
 - [ ] T046 [US2] Ligar ⌘S a `sync_now` em projeto com remoto em `src/workspace.ts` (sem remoto continua só gravando)
 - [ ] T047 [P] [US2] Implementar `src/sync/summary.ts` até T040 passar
 - [ ] T048 [US2] e2e em `e2e/sync-save.e2e.ts`: dois clones de remoto `file://`, editar e comentar nos dois, Salvar em sequência, conferir texto e comentários mesclados e resumo
@@ -158,8 +158,8 @@ reabrir; comentários enviados e edição só liberada após receber (quickstart
 
 ### Testes (escrever primeiro, confirmar que falham)
 
-- [ ] T049 [P] [US3] Testes em `src-tauri/tests/sync_crash.rs`: processo filho morto em cada passo de [research.md R6](research.md#r6-salvar-e-encerramento-forçado) (gravar, commit, fetch, merge, push); ao reabrir, nenhum comentário, edição salva ou commit local perdido, `SyncState.ahead` correto e envio na próxima sincronização (SC-003, FR-021)
-- [ ] T050 [P] [US3] Testes em `src-tauri/tests/sync_offline.rs`: remoto inacessível ao abrir → `offline`, `edit_blocked`, comentar/responder/resolver aceitos; `sync_now` → erro `offline` com commit local feito e `state`; `SyncState.nextRetryAt` segue 30 s → 5 min (relógio simulado); reconexão sincroniza sem ação e só então `editable` (SC-006); token expirado no meio → renovado sem evento visível; refresh recusado → `auth_required`, pendências intactas, login volta a `checking`
+- [ ] T049 [P] [US3] Testes em `src-tauri/tests/sync_crash.rs`: processo filho morto em cada passo de [research.md R6](research.md#r6-salvar-e-encerramento-forçado) (gravar no disco, fetch, merge, commit, push; e commit offline); ao reabrir, nenhum comentário, edição salva ou commit local perdido, `SyncState.ahead` correto e envio na próxima sincronização (SC-003, FR-021)
+- [ ] T050 [P] [US3] Testes em `src-tauri/tests/sync_offline.rs`: remoto inacessível ao abrir → `offline`, `edit_blocked`, comentar/responder/resolver aceitos; `sync_now` → erro `offline` com commit local de 1 pai feito e `state`; `SyncState.nextRetryAt` segue 30 s → 5 min (relógio simulado); reconexão sincroniza sem ação e só então `editable` (SC-006); token expirado no meio → renovado sem evento visível; refresh recusado → `auth_required`, pendências intactas, login volta a `checking`
 - [ ] T051 [P] [US3] Testes em `src/sync/status.test.ts`: mensagens "offline", "guardado no computador; será enviado quando a conexão voltar", "Login necessário" com ação de entrar
 
 ### Implementação
@@ -203,12 +203,12 @@ autor, data e commit (quickstart passo 9).
 
 ### Testes (escrever primeiro, confirmar que falham)
 
-- [ ] T063 [P] [US5] Testes em `src-tauri/tests/sync_versions.rs`: validação de cada campo de [data-model.md VersionsFile](data-model.md#versionsfile--prelocversionsjson) — `VersionsFile.schema` (maior → `review_read_only`), `VersionsFile.versions` (≤ 1.000), `Version.name` (único sem diferença de maiúsculas e espaços → `name_taken`; inválido → `invalid_name`), `Version.author`, `Version.at`, `Version.commit` (inexistente → `missing: true`); arquivo > 1 MiB, JSON inválido ou tipo errado → `versions_json_invalid`, original preservado e `.invalid-<ts>` antes de regravar; `mark_version` sincroniza antes e grava segundo commit só com `versions.json` apontando para o commit resultante; offline → `offline`; mesclagem por união de id, nome repetido entre lados → mais antigo fica, outro ganha sufixo ` (2)` e aviso; `list_versions` com `commitsSincePrevious`
+- [ ] T063 [P] [US5] Testes em `src-tauri/tests/sync_versions.rs`: validação de cada campo de [data-model.md VersionsFile](data-model.md#versionsfile--prelocversionsjson) — `VersionsFile.schema` (maior → `review_read_only`), `VersionsFile.versions` (≤ 1.000), `Version.name` (único sem diferença de maiúsculas e espaços → `name_taken`; inválido → `invalid_name`), `Version.author`, `Version.at`, `Version.commit` (inexistente → `missing: true`); arquivo > 1 MiB, JSON inválido ou tipo errado → `versions_json_invalid`, original preservado e `.invalid-<ts>` antes de regravar; `mark_version` sincroniza antes e grava segundo commit só com `versions.json` apontando para o commit resultante; offline → `offline`; mesclagem por união de id, nome repetido entre lados → mais antigo fica, outro ganha sufixo ` (n)` com o menor `n ≥ 2` livre (inclusive se "X (2)" já existe), truncado antes do sufixo para caber nos 80 caracteres de `Version.name`, e aviso; `list_versions` com `commitsSincePrevious`
 - [ ] T064 [P] [US5] Testes em `src/sync/versions.test.ts`: diálogo "Marcar versão", erros `name_taken`/`invalid_name`/`offline`, lista com nome, autor, data e resumo de commits desde a anterior, versão `missing` com aviso
 
 ### Implementação
 
-- [ ] T065 [US5] Implementar `src-tauri/src/sync/versions.rs` (leitura defensiva no padrão de `src-tauri/src/review/file.rs`, gravação atômica, mesclagem) e ligar a mesclagem de `versions.json` em `src-tauri/src/sync/merge.rs`, até T063 passar
+- [ ] T065 [US5] Implementar `src-tauri/src/sync/versions.rs` (leitura defensiva no padrão de `src-tauri/src/review/file.rs`, gravação atômica, mesclagem com sufixo de [research.md R4](research.md#r4-mesclagem-própria-não-git-merge)) com [data-model.md VersionsFile](data-model.md#versionsfile--prelocversionsjson) — `VersionsFile.schema`, `VersionsFile.versions`, `Version.name`, `Version.author`, `Version.at`, `Version.commit` — e ligar a mesclagem de `versions.json` em `src-tauri/src/sync/merge.rs`, até T063 passar
 - [ ] T066 [US5] Registrar `mark_version` e `list_versions` em `src-tauri/src/commands.rs`
 - [ ] T067 [P] [US5] Implementar `src/sync/versions.ts` e a entrada "Marcar versão" no menu, até T064 passar
 - [ ] T068 [US5] e2e em `e2e/sync-versions.e2e.ts`: marcar em A, Salvar em B, versão aparece em B
@@ -252,7 +252,7 @@ Testes (falhando) → núcleo → registro IPC → interface → e2e.
 - T005 e T006 em paralelo com T003/T004; T001 e T002 independentes
 - T007–T012 (testes da fundação) em paralelo; T019 e T020 em paralelo com T013–T018
 - Em US1: T021–T026 em paralelo; T032 e T033 em paralelo
-- Em US2: T035–T040 em paralelo
+- Em US2: T035, T036, T037, T039, T040 em paralelo; T038 depois de T035
 - Depois de US2: US3 e US4 em paralelo
 - T069–T073 em paralelo
 
@@ -268,7 +268,7 @@ Depois: T027–T031 (núcleo) em paralelo com T032/T033 (interface, contra o con
 
 ```text
 Testes juntos: T035 (sync_merge.rs .typ), T036 (review/merge.rs), T037 (sync/merge.rs),
-T039 (summary.rs), T040 (summary.test.ts); T038 depois de T035 (mesmo arquivo)
+T039 (summary.rs), T040 (summary.test.ts); T038 depois de T035 (mesmo arquivo, sem [P])
 ```
 
 ## Implementation Strategy
@@ -291,5 +291,6 @@ US1 → US2 → US3 (offline) → US4 (abrir/fechar) → US5 (versões). A `1.1.
 - Bloqueio de edição vale no núcleo (`edit_blocked`), não só na interface (Princípio IV).
 - Nenhuma marca de conflito é escrita em arquivo algum (T035, T037).
 - Nenhum token sai do núcleo (T007, T021, T069).
+- Nenhum commit antes de receber, salvo offline (Princípio IV; T038).
 - Nenhum hook é executado e nenhuma credencial do git do sistema é lida (T012, T023).
 - Commits por tarefa ou grupo lógico; push só com `npm run verify -- --quick` verde.

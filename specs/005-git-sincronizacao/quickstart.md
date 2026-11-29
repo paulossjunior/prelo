@@ -43,6 +43,7 @@ Roteiro ponta a ponta. Formatos em [data-model.md](data-model.md), comandos em
 ## Testes automatizados
 
 - `npm run verify -- --quick`.
-- `cargo test --release --test sync_merge --test sync_crash --test sync_security
-  --test sync_auth --test sync_versions` em `src-tauri/`.
+- `cargo test --release --test sync_state --test sync_offline --test sync_close
+  --test sync_merge --test sync_crash --test sync_security --test sync_auth
+  --test sync_versions` em `src-tauri/`.
 - Desempenho com rede real (manual/noturno): `cargo test --release --test perf_sync -- --ignored`.

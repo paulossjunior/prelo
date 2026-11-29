@@ -62,7 +62,8 @@ log ou resposta à interface.
    clonar ou sincronizar, **Then** o app explica que é preciso autorizar o Prelo naquele
    repositório e oferece o link para isso.
 6. **Given** a pessoa escolhe "Sair do GitHub", **When** confirma, **Then** o app apaga a
-   credencial do cofre do sistema e passa a tratar os projetos como offline.
+   credencial do cofre do sistema e os projetos com remoto passam ao estado "Login
+   necessário" (edição bloqueada, comentários permitidos, trabalho guardado localmente).
 
 ---
 
@@ -249,10 +250,11 @@ versão aparece com nome, autor e data, apontando para o commit certo.
 
 **Estados e edição (Princípio IV, requisitos.md §5)**
 
-- **FR-012**: Projeto com remoto MUST ter os estados Verificando, Recebendo, Sincronizado e
-  Offline (arquitetura.md §5), visíveis na interface.
-- **FR-013**: Edição de texto MUST ficar bloqueada em Verificando, Recebendo e Offline; o
-  editor continua legível. Comentar, responder e resolver (004) MUST funcionar em Offline.
+- **FR-012**: Projeto com remoto MUST ter os estados Verificando, Recebendo, Sincronizado,
+  Offline (arquitetura.md §5) e Login necessário (credencial ausente ou recusada), visíveis na
+  interface. Projeto sem remoto fica no estado Local.
+- **FR-013**: Edição de texto MUST ficar bloqueada em Verificando, Recebendo, Offline e Login
+  necessário (liberada só em Sincronizado e Local); o editor continua legível. Comentar, responder e resolver (004) MUST funcionar em Offline.
 - **FR-014**: Ao abrir um projeto com remoto, o app MUST verificar e receber do remoto antes
   de liberar a edição (RF-32).
 - **FR-015**: Em Offline, o app MUST tentar reconectar periodicamente (no máximo a cada 30 s,
@@ -260,8 +262,9 @@ versão aparece com nome, autor e data, apontando para o commit certo.
 
 **Salvar (RF-33, RF-34, RF-40, D-08)**
 
-- **FR-016**: Salvar MUST seguir a ordem: bloquear edição → receber do remoto → mesclar →
-  gravar commit → enviar → liberar (Princípio IV).
+- **FR-016**: Salvar MUST seguir a ordem: bloquear edição → gravar os arquivos no disco →
+  receber do remoto → mesclar → gravar commit → enviar → liberar (Princípio IV). Nenhum commit
+  é gravado antes de receber, exceto o commit local de FR-019 quando não há conexão.
 - **FR-017**: O commit MUST ter a mensagem `Prelo sync · <nome> · <resumo>` e autor com o nome
   de exibição da pessoa e o e-mail `noreply` do GitHub do login (`<id>+<login>@users.noreply.github.com`).
 - **FR-018**: Salvar sem mudanças locais nem remotas MUST NOT criar commit.
@@ -329,7 +332,7 @@ versão aparece com nome, autor e data, apontando para o commit certo.
 
 ### Measurable Outcomes
 
-- **SC-001**: Em rede de referência (TODO(rede-comum) do release-plan: definir no plano), com
+- **SC-001**: Em rede de referência (50 Mbit/s, RTT 30 ms até o GitHub; research.md R10), com
   o projeto de fixture de 40 páginas, Salvar com uma edição local e um commit remoto novo
   termina em cerca de 1 s no p50 e em até 3 s no p95 (RNF-03).
 - **SC-002**: Em 100 rodadas de teste com dois clones editando o mesmo `.typ` (trechos

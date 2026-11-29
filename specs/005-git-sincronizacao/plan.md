@@ -39,7 +39,8 @@ inalterada.
 
 **Constraints**: nenhuma credencial fora do cofre (FR-002); sem hooks nem config de
 credenciais do sistema (FR-010); confinamento de caminhos (FR-011); edição bloqueada fora de
-`synced`/`local` no núcleo (Princípio IV); commit local antes da rede (Princípio III).
+`synced`/`local` no núcleo (Princípio IV); arquivos gravados no disco antes da rede e commit só
+depois de receber (Princípios III e IV; research R6).
 
 **Scale/Scope**: clone ≤ 2 GiB, arquivo ≤ 200 MiB, até 1.000 versões nomeadas.
 
@@ -50,9 +51,9 @@ credenciais do sistema (FR-010); confinamento de caminhos (FR-011); edição blo
 | Princípio | Situação | Como |
 |---|---|---|
 | I. Typst puro | ✅ | `.typ` gravado do `Doc` mesclado, sem marcas de conflito (FR-022, FR-026); SC-002 compila com `typst` CLI |
-| II. Privacidade sem servidor | ✅ | Só o repositório do grupo (Q-05); GitHub App com menor privilégio (`Contents`, `Metadata`); tokens só no cofre; TLS em todo tráfego; nenhum servidor do Prelo |
-| III. Nenhum trabalho perdido | ✅ | Commit local antes de qualquer rede (R6); fechar faz Salvar; offline guarda e agenda; teste de encerramento forçado em cada passo (SC-003) |
-| IV. Edição só sobre versão sincronizada | ✅ | Estados de arquitetura.md §5; `edit_file` → `edit_blocked` no núcleo; ordem receber → enviar → gravar → liberar (FR-016) |
+| II. Privacidade sem servidor | ✅ | Só o repositório do grupo (Q-05); a conta do GitHub é credencial de transporte do "git do grupo" que o próprio Princípio II admite, não identidade do Prelo: a identidade continua o nome local da 004 até a chave criptográfica da R3 (o e-mail `noreply` do commit só atende ao git); GitHub App com menor privilégio (`Contents`, `Metadata`); tokens só no cofre; TLS em todo tráfego; nenhum servidor do Prelo |
+| III. Nenhum trabalho perdido | ✅ | Gravação atômica no disco antes de qualquer rede; sem rede, commit local (R6); fechar faz Salvar; offline guarda e agenda; teste de encerramento forçado em cada passo (SC-003) |
+| IV. Edição só sobre versão sincronizada | ✅ | Estados de arquitetura.md §5; `edit_file` → `edit_blocked` no núcleo; ordem disco → receber → mesclar → commit → enviar → liberar, sem commit antes de receber salvo offline (FR-016, R6) |
 | V. Revisão explícita e reversível | ✅ | Mesclagem de `review.json` respeita lápides e estados; versões não restauram nada nesta fase |
 | VI. Testes primeiro e segurança | ✅ | TDD; segurança: token fora de logs/IPC/disco, repositório malicioso (caminhos, links, hooks, config), `.prelo/` adulterado, device flow com respostas hostis, auditoria de `gix` e `keyring` |
 | Restrições técnicas | ✅ / ⚠️ | gitoxide mantido. Se o spike cair no plano B (push pela API Git Data), registrar D-19 em docs/adrs.md antes da tarefa de push |
@@ -94,6 +95,9 @@ src-tauri/src/
 └── lib.rs                  # CloseRequested → sync_now
 
 src-tauri/tests/
+├── common/                 # sync_fixtures.rs, fake_github.rs
+├── spike_gix_push.rs       # T001
+├── sync_state.rs  sync_offline.rs  sync_close.rs
 ├── sync_merge.rs  sync_crash.rs  sync_security.rs  sync_auth.rs  sync_versions.rs
 └── perf_sync.rs            # #[ignore], rede real
 

@@ -65,7 +65,8 @@ dependem deles (tasks.md, Setup).
   - `.prelo/review.json`: união por id; estado por `statusAt` mais recente; lápides vencem
     (004 data-model, emenda de 2026-11-27).
   - `.prelo/versions.json`: união por id; nome repetido entre lados → o mais antigo fica, o
-    outro recebe sufixo ` (2)` e aviso.
+    outro recebe sufixo ` (n)` com o menor `n ≥ 2` que torne o nome único, truncando o nome
+    antes do sufixo para caber em 80 caracteres (`Version.name`), e aviso.
   - `.prelo/project.json`: por chave; `owner` divergente → mais antigo fica.
   - outros arquivos alterados dos dois lados com conteúdos diferentes: pergunta "manter o meu"
     ou "manter o recebido" (FR-026).
@@ -86,10 +87,20 @@ dependem deles (tasks.md, Setup).
 
 ## R6 Salvar e encerramento forçado
 
-- **Decisão**: Salvar = (1) bloqueio, (2) gravar `.typ`, `.prelo/` (atômico, da 003/004),
-  (3) **commit local primeiro** (garante FR-021 mesmo se a rede cair), (4) fetch, (5) mesclar se
-  preciso (novo commit de mesclagem), (6) push, (7) liberar. Commits locais sem push são
-  detectados ao abrir (`ahead > 0`) e enviados na próxima sincronização.
+- **Decisão** (ordem do Princípio IV: receber, gravar no git, enviar, liberar): Salvar =
+  (1) bloqueio, (2) gravar `.typ` e `.prelo/` no disco (atômico, da 003/004; isso já garante o
+  Princípio III, sem precisar de commit), (3) fetch, (4) mesclar o *worktree* local com o remoto
+  (base = *merge-base* entre `HEAD` e o remoto), (5) **um** commit: 1 pai se o remoto não
+  avançou, 2 pais (`HEAD`, remoto) se avançou, (6) push, (7) liberar.
+- **Sem rede** (fetch falha no passo 3): commit local com 1 pai sobre `HEAD` (FR-019), estado
+  `offline`, envio agendado. Commits locais sem push são detectados ao abrir (`ahead > 0`) e
+  enviados na próxima sincronização.
+- **Encerramento forçado**: antes do passo 5, os arquivos já estão no disco e o próximo Salvar
+  refaz fetch, mesclagem e commit; depois do passo 5, o commit está em `.git/` (gravação
+  atômica de objetos e refs do `gix`). Nenhum passo perde trabalho (FR-021, SC-003).
+- **Alternativa rejeitada**: commit local antes do fetch. Garantia equivalente à do disco
+  atômico, mas grava no git antes de receber, contra a ordem literal do Princípio IV, e cria um
+  commit extra a cada Salvar com remoto avançado.
 - **Fechar** (FR-028): o núcleo intercepta `CloseRequested` (já usado na 003 para gravar) e
   roda Salvar com prazo de 15 s antes de oferecer "Fechar mesmo assim".
 

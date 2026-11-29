@@ -51,7 +51,7 @@ auth_required ─ login ok ─▶ checking
 |---|---|
 | mensagem | `Prelo sync · <displayName> · <resumo>`; resumo ≤ 72 caracteres ("3 arquivos, 2 comentários") |
 | autor/committer | `displayName <userId+login@users.noreply.github.com>` |
-| pais | 1 (commit local) ou 2 (mesclagem: local, remoto) |
+| pais | 1 (remoto não avançou, ou commit offline) ou 2 (mesclagem: `HEAD` local, remoto); research R6 |
 
 ## SyncSummary
 
@@ -68,7 +68,7 @@ auth_required ─ login ok ─▶ checking
 | `id` | string | 32 hex |
 | `path` | string | relativo, regra de escopo da 003 |
 | `kind` | `"external_typ"` \| `"binary"` \| `"other"` | |
-| `mine`, `theirs` | string \| null | texto (≤ 200 KiB) para `.typ`/texto; `null` para binário (mostra tamanho e data) |
+| `mine`, `theirs` | string \| null | texto (≤ 200 KiB) para `.typ`/texto; `null` para binário **e para texto > 200 KiB**, que é tratado como `binary` (mostra tamanho e data) |
 
 ## VersionsFile — `.prelo/versions.json`
 
