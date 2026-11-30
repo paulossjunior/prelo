@@ -117,7 +117,7 @@ arquivos, logs e respostas (quickstart passos 1–3, 11, 12).
 
 ## Phase 4: User Story 2 - Salvar sincroniza (Priority: P1)
 
-**Goal**: ⌘S = bloquear → commit local → receber → mesclar → enviar → liberar, com mesclagem
+**Goal**: ⌘S = bloquear → gravar no disco → receber → mesclar → commit → enviar → liberar, com mesclagem
 própria sem marcas de conflito e resumo por pessoa (FR-016 a FR-027, FR-029).
 
 **Independent Test**: dois clones A/B do remoto `file://`; editar e comentar nos dois; Salvar
@@ -158,7 +158,7 @@ reabrir; comentários enviados e edição só liberada após receber (quickstart
 
 ### Testes (escrever primeiro, confirmar que falham)
 
-- [ ] T049 [P] [US3] Testes em `src-tauri/tests/sync_crash.rs`: processo filho morto em cada passo de [research.md R6](research.md#r6-salvar-e-encerramento-forçado) (gravar no disco, fetch, merge, commit, push; e commit offline); ao reabrir, nenhum comentário, edição salva ou commit local perdido, `SyncState.ahead` correto e envio na próxima sincronização (SC-003, FR-021)
+- [ ] T049 [P] [US3] Testes em `src-tauri/tests/sync_crash.rs`: processo filho morto em cada passo de [research.md R6](research.md#r6-salvar-e-encerramento-forçado) (gravar no disco, fetch, merge, commit, push; e commit offline); ao reabrir, nenhum comentário, edição salva ou commit local perdido, `SyncState.ahead` correto e envio na próxima sincronização (SC-003, FR-021); **queda antes do commit com o remoto avançado em seguida**: ao reabrir, as mudanças do disco sem commit são mescladas com o remoto (não sobrescritas) e enviadas no próximo Salvar
 - [ ] T050 [P] [US3] Testes em `src-tauri/tests/sync_offline.rs`: remoto inacessível ao abrir → `offline`, `edit_blocked`, comentar/responder/resolver aceitos; `sync_now` → erro `offline` com commit local de 1 pai feito e `state`; `SyncState.nextRetryAt` segue 30 s → 5 min (relógio simulado); reconexão sincroniza sem ação e só então `editable` (SC-006); token expirado no meio → renovado sem evento visível; refresh recusado → `auth_required`, pendências intactas, login volta a `checking`
 - [ ] T051 [P] [US3] Testes em `src/sync/status.test.ts`: mensagens "offline", "guardado no computador; será enviado quando a conexão voltar", "Login necessário" com ação de entrar
 
@@ -181,13 +181,13 @@ e fechar; commit de B no remoto (quickstart passos 7–8).
 
 ### Testes (escrever primeiro, confirmar que falham)
 
-- [ ] T056 [P] [US4] Testes em `src-tauri/tests/sync_state.rs`: abrir com commits novos no remoto → `checking` → `receiving` → `synced`, `edit_blocked` até o fim, resumo emitido (SC-006); reabrir com `ahead > 0` → aviso `unsent_commits` com `detail.count`
-- [ ] T057 [P] [US4] Testes em `src-tauri/tests/sync_close.rs`: `close_requested` roda `sync_now` e fecha ao terminar; sem rede → commit local e fecha; `force_close { confirm: true }` grava commit local e fecha; sem `confirm` → `confirmation_required`
+- [ ] T056 [P] [US4] Testes em `src-tauri/tests/sync_state.rs`: abrir com commits novos no remoto → `checking` → `receiving` → `synced`, `edit_blocked` até o fim, resumo emitido (SC-006); reabrir com `ahead > 0` ou com arquivos alterados sem commit → aviso `unsent_commits` com `detail.count` (commits) e `detail.files` (arquivos); abrir com arquivos alterados sem commit e remoto avançado → mescla como o Salvar ([research.md R6](research.md#r6-salvar-e-encerramento-forçado)), nada do disco sobrescrito, resumo e aviso de mesmo trecho quando houver
+- [ ] T057 [P] [US4] Testes em `src-tauri/tests/sync_close.rs`: `close_requested` roda `sync_now` e fecha ao terminar; sem rede → commit local e fecha; `force_close { confirm: true }` grava commit local de 1 pai sem receber (exceção de FR-016) e fecha; ao reabrir, esse commit é mesclado e enviado; sem `confirm` → `confirmation_required`
 - [ ] T058 [P] [US4] Testes em `src/workspace.test.ts`: progresso de Salvar ao fechar e botão "Fechar mesmo assim" só depois de 15 s (relógio falso)
 
 ### Implementação
 
-- [ ] T059 [US4] Implementar o fluxo de abertura em `src-tauri/src/sync/mod.rs` (verificar, receber, mesclar, liberar, resumo) até T056 passar
+- [ ] T059 [US4] Implementar o fluxo de abertura em `src-tauri/src/sync/mod.rs` (verificar, receber, mesclar com as mudanças do disco sem commit e com commits não enviados usando a mesma mesclagem de `src-tauri/src/sync/merge.rs`, liberar, resumo, aviso `unsent_commits` com `detail.files`) até T056 passar
 - [ ] T060 [US4] Interceptar `CloseRequested` em `src-tauri/src/lib.rs` para rodar `sync_now`; implementar `force_close` em `src-tauri/src/commands.rs`, até T057 passar
 - [ ] T061 [US4] Implementar a UI de fechamento em `src/workspace.ts` até T058 passar
 - [ ] T062 [US4] e2e em `e2e/sync-open-close.e2e.ts`: abrir recebe antes de liberar; fechar envia

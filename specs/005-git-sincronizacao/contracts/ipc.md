@@ -27,14 +27,14 @@ intervalo devolve `pending` sem pedir ao GitHub.
 | `subscribe_sync(channel)` | recebe `SyncUpdate` |
 | evento `SyncUpdate` | `{ state: SyncState, progress?: { step: "commit" \| "fetch" \| "merge" \| "push", done?, total? }, summary?: SyncSummary, warnings: Warning[] }` |
 | `close_requested` (003) | passa a rodar `sync_now`; a interface recebe `SyncUpdate` e pode chamar `force_close` |
-| `force_close` | `{ confirm: true }` → grava commit local e fecha (FR-028) |
+| `force_close` | `{ confirm: true }` → grava commit local de 1 pai sem receber (exceção de FR-016) e fecha (FR-028) |
 
 `edit_file` (003) passa a responder `edit_blocked` quando `SyncState.editable` é falso
 (Princípio IV). Comandos de comentário da 004 continuam aceitos.
 
 `Warning.code` novos: `remote_not_github`, `submodules_unsupported`, `lfs_unsupported`,
 `detached_head`, `second_window_read_only`, `keyring_unavailable`, `versions_json_invalid`,
-`unsent_commits` (com `detail.count`), `owner_conflict`.
+`unsent_commits` (com `detail.count` de commits e `detail.files` de arquivos alterados sem commit), `owner_conflict`.
 
 ## Versões nomeadas
 

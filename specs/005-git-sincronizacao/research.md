@@ -56,7 +56,7 @@ dependem deles (tasks.md, Setup).
 ## R4 Mesclagem própria, não `git merge`
 
 - **Decisão**: o núcleo faz a mesclagem de três vias por arquivo, com base = *merge-base* entre
-  o commit local e o remoto (via `gix`):
+  `HEAD` e o remoto (via `gix`) e lado local = *worktree* gravado no disco (R6):
   - `.typ`: união dos updates CRDT de `.prelo/crdt/<id>.yjs` dos dois lados (aplicar o
     update remoto no `Doc` local; Yjs é comutativo), depois gerar o `.typ` do `Doc`. Se o
     `.typ` remoto ≠ texto do `Doc` remoto (edição fora do Prelo), reconciliar como autor
@@ -93,8 +93,12 @@ dependem deles (tasks.md, Setup).
   (base = *merge-base* entre `HEAD` e o remoto), (5) **um** commit: 1 pai se o remoto não
   avançou, 2 pais (`HEAD`, remoto) se avançou, (6) push, (7) liberar.
 - **Sem rede** (fetch falha no passo 3): commit local com 1 pai sobre `HEAD` (FR-019), estado
-  `offline`, envio agendado. Commits locais sem push são detectados ao abrir (`ahead > 0`) e
-  enviados na próxima sincronização.
+  `offline`, envio agendado. "Fechar mesmo assim" (FR-028) é a segunda e última exceção:
+  commit local de 1 pai sem receber.
+- **Abrir** (FR-014): commits sem push (`ahead > 0`) e arquivos alterados sem commit (queda
+  antes do passo 5) são detectados e mesclados com o remoto pela mesma mesclagem do Salvar,
+  nunca sobrescritos; aviso `unsent_commits` com `detail.count` e `detail.files`; o envio
+  acontece no próximo Salvar.
 - **Encerramento forçado**: antes do passo 5, os arquivos já estão no disco e o próximo Salvar
   refaz fetch, mesclagem e commit; depois do passo 5, o commit está em `.git/` (gravação
   atômica de objetos e refs do `gix`). Nenhum passo perde trabalho (FR-021, SC-003).

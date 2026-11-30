@@ -28,7 +28,7 @@ Arquivos vindos do remoto são **entrada não confiável** (Princípio VI). Form
 | Campo | Tipo | Regra |
 |---|---|---|
 | `phase` | `"local"` \| `"checking"` \| `"receiving"` \| `"synced"` \| `"offline"` \| `"auth_required"` | `local` = projeto sem remoto |
-| `ahead` | inteiro | commits locais não enviados |
+| `ahead` | inteiro | commits locais não enviados (arquivos alterados sem commit são contados à parte no aviso `unsent_commits`) |
 | `lastSyncAt` | data \| null | |
 | `nextRetryAt` | data \| null | só em `offline` (30 s → 5 min) |
 | `editable` | bool | `phase ∈ {local, synced}` (Princípio IV) |
@@ -40,8 +40,10 @@ open(remoto) → checking ─┬─ nada novo ───────────�
                          ├─ há novo ─▶ receiving ──▶ synced
                          ├─ sem rede ──────────────▶ offline
                          └─ token inválido ────────▶ auth_required
-synced ─ Salvar ─▶ receiving ─▶ synced | offline
+synced ─ Salvar ─▶ receiving ─▶ synced | offline | auth_required (refresh recusado)
 offline ─ retry ok ─▶ receiving ─▶ synced
+offline ─ retry com token recusado ─▶ auth_required
+qualquer fase com remoto ─ sign_out ─▶ auth_required
 auth_required ─ login ok ─▶ checking
 ```
 
