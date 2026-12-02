@@ -9,6 +9,19 @@
 //! O estado vai para `.prelo/crdt/<id>.yjs`: uma linha JSON `{"schema":1,"path":…}` e o update
 //! v1 do documento. Arquivo de estado é entrada não confiável ([`CrdtDoc::decode_state`]).
 
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+use base64::engine::general_purpose::STANDARD as BASE64;
+use base64::Engine;
+use sha2::{Digest, Sha256};
+use yrs::updates::decoder::Decode;
+use yrs::updates::encoder::Encode;
+use yrs::IndexScope;
+use yrs::{
+    Assoc, Doc, GetString, IndexedSequence, OffsetKind, Options, ReadTxn, StateVector, StickyIndex,
+    Text, TextRef, Transact, Update,
+};
+
 use crate::fs::save::Change;
 
 /// Teto do arquivo de estado (research.md R3).
@@ -16,6 +29,14 @@ pub const MAX_STATE_BYTES: usize = 32 * 1024 * 1024;
 
 /// Teto de cada âncora decodificada (data-model.md, `Thread.anchor`).
 pub const MAX_ANCHOR_BYTES: usize = 256;
+
+/// Versão do cabeçalho do arquivo de estado.
+const STATE_SCHEMA: u64 = 1;
+
+/// Nome do texto dentro do documento.
+const CONTENT: &str = "content";
+
+const BAD_RANGE: &str = "bad_range";
 
 /// Início e fim de uma conversa, em base64 do `StickyIndex` v1.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -40,56 +61,199 @@ pub struct BadAnchor;
 
 /// `<id>` do arquivo de estado: 16 primeiros bytes do sha256 do caminho relativo, em hex.
 pub fn state_id(path: &str) -> String {
-    let _ = path;
-    todo!("T012")
+    let digest = Sha256::digest(path.as_bytes());
+    digest[..16].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Caminho relativo aceito no cabeçalho: sem vazio, absoluto, `\`, nulo, `.` ou `..`.
+/// A regra de escopo da 003 (links simbólicos, pastas trocadas) vale ao abrir o arquivo; aqui
+/// só se recusa o que nunca pode ser um caminho dentro da raiz.
+pub(crate) fn is_relative_path(path: &str) -> bool {
+    !path.is_empty()
+        && !path.starts_with('/')
+        && !path.contains(['\\', '\0', ':'])
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 /// Documento CRDT de um `.typ`.
 pub struct CrdtDoc {
-    _private: (),
+    doc: Doc,
+    text: TextRef,
 }
 
 impl CrdtDoc {
+    fn empty() -> Self {
+        let doc = Doc::with_options(Options {
+            offset_kind: OffsetKind::Utf16,
+            ..Options::default()
+        });
+        let text = doc.get_or_insert_text(CONTENT);
+        Self { doc, text }
+    }
+
     /// Documento novo com `text` (arquivo sem estado salvo).
     pub fn from_text(text: &str) -> Self {
-        let _ = text;
-        todo!("T012")
+        let this = Self::empty();
+        if !text.is_empty() {
+            let mut txn = this.doc.transact_mut();
+            this.text.insert(&mut txn, 0, text);
+        }
+        this
     }
 
     /// Texto atual do `TextRef "content"`.
     pub fn text(&self) -> String {
-        todo!("T012")
+        self.text.get_string(&self.doc.transact())
+    }
+
+    /// Tamanho do texto em UTF-16.
+    fn len(&self) -> u32 {
+        self.text.len(&self.doc.transact())
     }
 
     /// Aplica os deltas de `edit_file` (UTF-16, do texto anterior, em ordem crescente) numa
     /// transação só. Intervalo inválido → `bad_range` sem aplicar nada.
     pub fn apply(&mut self, changes: &[Change]) -> Result<(), &'static str> {
-        let _ = changes;
-        todo!("T012")
+        // A mesma validação do texto do World (pares substitutos, ordem, limites).
+        let current = self.text();
+        crate::fs::save::apply_changes(&current, changes)?;
+        let mut txn = self.doc.transact_mut();
+        // De trás para a frente: as posições, do texto anterior, continuam valendo.
+        for change in changes.iter().rev() {
+            let from = change.from as u32;
+            let len = (change.to - change.from) as u32;
+            if len > 0 {
+                self.text.remove_range(&mut txn, from, len);
+            }
+            if !change.insert.is_empty() {
+                self.text.insert(&mut txn, from, &change.insert);
+            }
+        }
+        Ok(())
     }
 
     /// Âncora para o trecho `[from, to)` em UTF-16. `from >= to` ou fora do texto → `bad_range`.
     pub fn anchor(&self, from: u32, to: u32) -> Result<Anchor, &'static str> {
-        let _ = (from, to);
-        todo!("T012")
+        if from >= to || to > self.len() {
+            return Err(BAD_RANGE);
+        }
+        // Não pode cortar um par substituto.
+        let current = self.text();
+        crate::fs::save::apply_changes(
+            &current,
+            &[Change {
+                from: from as usize,
+                to: to as usize,
+                insert: String::new(),
+            }],
+        )?;
+        let txn = self.doc.transact();
+        let start = self.text.sticky_index(&txn, from, Assoc::After);
+        let end = self.text.sticky_index(&txn, to, Assoc::Before);
+        match (start, end) {
+            (Some(start), Some(end)) => Ok(Anchor {
+                start: BASE64.encode(start.encode_v1()),
+                end: BASE64.encode(end.encode_v1()),
+            }),
+            _ => Err(BAD_RANGE),
+        }
     }
 
     /// Trecho atual da âncora em UTF-16, ou `None` se ele foi apagado (`detached`).
     pub fn resolve(&self, anchor: &Anchor) -> Result<Option<(u32, u32)>, BadAnchor> {
-        let _ = anchor;
-        todo!("T012")
+        let start = decode_index(&anchor.start)?;
+        let end = decode_index(&anchor.end)?;
+        let txn = self.doc.transact();
+        let offset = |index: &StickyIndex| -> Result<Option<u32>, BadAnchor> {
+            match index.get_offset(&txn) {
+                // Item que este documento não conhece (estado recriado do disco): trecho perdido.
+                None => Ok(None),
+                Some(off) if !std::ptr::eq(&*off.branch, self.text.as_ref()) => Err(BadAnchor),
+                Some(off) => Ok(Some(off.index)),
+            }
+        };
+        match (offset(&start)?, offset(&end)?) {
+            (Some(from), Some(to)) if from < to => Ok(Some((from, to))),
+            _ => Ok(None),
+        }
     }
 
     /// Conteúdo de `.prelo/crdt/<state_id(path)>.yjs`.
     pub fn encode_state(&self, path: &str) -> Vec<u8> {
-        let _ = path;
-        todo!("T012")
+        let header = serde_json::json!({ "schema": STATE_SCHEMA, "path": path });
+        let mut out = serde_json::to_vec(&header).expect("cabeçalho é JSON");
+        out.push(b'\n');
+        out.extend(
+            self.doc
+                .transact()
+                .encode_state_as_update_v1(&StateVector::default()),
+        );
+        out
     }
 
     /// Lê o arquivo de estado de `path` (caminho relativo pedido pelo núcleo).
     pub fn decode_state(path: &str, bytes: &[u8]) -> Result<Self, StateError> {
-        let _ = (path, bytes);
-        todo!("T012")
+        if bytes.len() > MAX_STATE_BYTES {
+            return Err(StateError::TooLarge);
+        }
+        if !is_relative_path(path) {
+            return Err(StateError::OutOfRoot);
+        }
+        let newline = bytes
+            .iter()
+            .position(|&b| b == b'\n')
+            .ok_or(StateError::BadHeader)?;
+        let header: serde_json::Value =
+            serde_json::from_slice(&bytes[..newline]).map_err(|_| StateError::BadHeader)?;
+        let (Some(STATE_SCHEMA), Some(stored)) = (
+            header.get("schema").and_then(|v| v.as_u64()),
+            header.get("path").and_then(|v| v.as_str()),
+        ) else {
+            return Err(StateError::BadHeader);
+        };
+        if !is_relative_path(stored) {
+            return Err(StateError::OutOfRoot);
+        }
+        if state_id(stored) != state_id(path) {
+            return Err(StateError::PathMismatch);
+        }
+
+        let body = &bytes[newline + 1..];
+        let this = Self::empty();
+        // Entrada não confiável: o decodificador do yrs não deve entrar em pânico, mas um
+        // pânico aqui nunca pode derrubar o núcleo.
+        let applied = catch_unwind(AssertUnwindSafe(|| -> Result<bool, ()> {
+            let update = Update::decode_v1(body).map_err(|_| ())?;
+            let mut txn = this.doc.transact_mut();
+            txn.apply_update(update).map_err(|_| ())?;
+            // Update com dependências faltando fica pendente: estado incompleto.
+            Ok(txn.store().pending_update().is_none() && txn.store().pending_ds().is_none())
+        }));
+        match applied {
+            Ok(Ok(true)) => Ok(this),
+            _ => Err(StateError::BadUpdate),
+        }
+    }
+}
+
+/// base64 → `StickyIndex` relativo a um item (o único tipo que [`CrdtDoc::anchor`] cria).
+fn decode_index(encoded: &str) -> Result<StickyIndex, BadAnchor> {
+    // base64 de 256 bytes tem 344 caracteres; nada maior é decodificado.
+    if encoded.len() > MAX_ANCHOR_BYTES.div_ceil(3) * 4 {
+        return Err(BadAnchor);
+    }
+    let bytes = BASE64.decode(encoded).map_err(|_| BadAnchor)?;
+    if bytes.len() > MAX_ANCHOR_BYTES {
+        return Err(BadAnchor);
+    }
+    let index = catch_unwind(|| StickyIndex::decode_v1(&bytes))
+        .map_err(|_| BadAnchor)?
+        .map_err(|_| BadAnchor)?;
+    match index.scope() {
+        IndexScope::Relative(_) => Ok(index),
+        _ => Err(BadAnchor),
     }
 }
 
