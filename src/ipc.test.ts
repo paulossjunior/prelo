@@ -10,6 +10,7 @@ import {
   type ChannelLike,
   type Ipc,
   type PreviewUpdate,
+  type ReviewUpdate,
 } from "./ipc";
 
 function setup(result: unknown = null) {
@@ -98,6 +99,45 @@ const CALLS: [string, (ipc: Ipc) => Promise<unknown>, string, Record<string, unk
     "redownload_package",
     { spec: "@preview/foo:1.0.0" },
   ],
+  // Comentários (specs/004-comentarios/contracts/ipc.md)
+  ["getIdentity", (i) => i.getIdentity(), "get_identity", undefined],
+  ["setDisplayName", (i) => i.setDisplayName("Ana"), "set_display_name", { name: "Ana" }],
+  ["claimOwnership", (i) => i.claimOwnership(), "claim_ownership", undefined],
+  [
+    "createThread",
+    (i) => i.createThread("cap/a.typ", 3, 9, "Citar aqui?"),
+    "create_thread",
+    { path: "cap/a.typ", from: 3, to: 9, body: "Citar aqui?" },
+  ],
+  ["reply", (i) => i.reply("t1", "Sim."), "reply", { threadId: "t1", body: "Sim." }],
+  [
+    "setThreadStatus",
+    (i) => i.setThreadStatus("t1", "resolved"),
+    "set_thread_status",
+    { threadId: "t1", status: "resolved" },
+  ],
+  [
+    "deleteMessage",
+    (i) => i.deleteMessage("t1", "m1"),
+    "delete_message",
+    { threadId: "t1", messageId: "m1" },
+  ],
+  ["deleteThread", (i) => i.deleteThread("t1", true), "delete_thread", { threadId: "t1", confirm: true }],
+  ["deleteResolved", (i) => i.deleteResolved(true), "delete_resolved", { confirm: true }],
+  [
+    "reanchorThread",
+    (i) => i.reanchorThread("t1", "main.typ", 4, 8),
+    "reanchor_thread",
+    { threadId: "t1", path: "main.typ", from: 4, to: 8 },
+  ],
+  ["listThreads", (i) => i.listThreads("open"), "list_threads", { status: "open" }],
+  ["knownNames", (i) => i.knownNames(), "known_names", undefined],
+  [
+    "exportPdfWithCommentsDialog",
+    (i) => i.exportPdfWithCommentsDialog(),
+    "export_pdf_with_comments_dialog",
+    undefined,
+  ],
 ];
 
 describe("wrappers dos comandos", () => {
@@ -143,6 +183,16 @@ describe("erros do núcleo", () => {
     "already_exists",
     "invalid_name",
     "compile_suspended",
+    // Comentários (004)
+    "no_display_name",
+    "empty_selection",
+    "body_empty",
+    "body_too_long",
+    "out_of_scope",
+    "review_read_only",
+    "forbidden",
+    "confirmation_required",
+    "owner_already_set",
   ];
 
   it.each(CODES)("%s tem mensagem em português", (code) => {
@@ -152,6 +202,14 @@ describe("erros do núcleo", () => {
     expect(message).not.toContain(code);
     expect(message).toMatch(/[A-ZÁÉÍÓÚ]/);
     expect(message.endsWith(".")).toBe(true);
+  });
+
+  it("mensagens dos comentários dizem o que fazer", () => {
+    expect(errorMessage("no_display_name")).toMatch(/nome/i);
+    expect(errorMessage("empty_selection")).toMatch(/selecione/i);
+    expect(errorMessage("body_too_long")).toMatch(/10\.000/);
+    expect(errorMessage("review_read_only")).toMatch(/só para leitura/i);
+    expect(errorMessage("forbidden")).toMatch(/permissão/i);
   });
 
   it("mensagens citam o problema em português", () => {
@@ -218,6 +276,23 @@ describe("prévia e eventos", () => {
       changed: [0],
       diagnostics: [],
       durationMs: 12,
+    };
+    channels[0]!.onmessage(update);
+    expect(updates).toEqual([update]);
+  });
+
+  it("subscribeReview passa um canal e repassa cada ReviewUpdate", async () => {
+    const { ipc, invoke, channels } = setup();
+    const updates: ReviewUpdate[] = [];
+    await ipc.subscribeReview((u) => updates.push(u));
+    expect(channels).toHaveLength(1);
+    expect(invoke).toHaveBeenCalledWith("subscribe_review", { channel: channels[0] });
+    const update: ReviewUpdate = {
+      reason: "anchors_moved",
+      open: 2,
+      resolved: 1,
+      ranges: [{ path: "main.typ", threadId: "t1", from: 3, to: 9 }],
+      warnings: [{ code: "review_threads_skipped", message: "1 conversa", detail: { count: 1 } }],
     };
     channels[0]!.onmessage(update);
     expect(updates).toEqual([update]);

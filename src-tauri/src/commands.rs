@@ -272,6 +272,8 @@ struct OpenProject {
     main_missing: bool,
     /// Arquivos não abertos que mudaram no disco, para a próxima compilação reler.
     disk: DiskChanges,
+    /// Comentários: `review.json` e documentos CRDT dos `.typ` abertos (004).
+    review: crate::review::ProjectReview,
 }
 
 impl OpenProject {
@@ -458,6 +460,11 @@ pub struct AppState {
     /// Ofertas de cópia para o projeto (D-13) e quem as recebe (em produção, o `emit`).
     offers: Arc<Mutex<CopyOffers>>,
     offer_listener: Arc<RwLock<Option<CopyOfferListener>>>,
+    /// Assinantes do `ReviewUpdate` (004).
+    review: Arc<crate::review::ReviewHub>,
+    /// `settings.json` com o nome de exibição (004, research R6); `None` se o sistema não
+    /// tem pasta de configuração.
+    settings_path: Option<PathBuf>,
 }
 
 /// Quem recebe cada oferta nova de cópia para o projeto.
@@ -482,6 +489,8 @@ impl AppState {
             trust: Trust::default(),
             offers: Arc::default(),
             offer_listener: Arc::default(),
+            review: Arc::default(),
+            settings_path: crate::review::identity::settings_path(),
         }
     }
 
@@ -605,6 +614,7 @@ impl AppState {
         let scope = Scope::new(root)?;
         let record = record::load(scope.root(), EMBEDDED_TYPST);
         let watcher = self.watch_root(scope.root());
+        let review = crate::review::ProjectReview::load(&scope);
         let mut project = OpenProject {
             scope,
             record,
@@ -613,6 +623,7 @@ impl AppState {
             _watcher: watcher,
             main_missing: false,
             disk: DiskChanges::default(),
+            review,
         };
         project.create_missing_record();
         project.main_missing = !project.main_exists();
@@ -625,6 +636,8 @@ impl AppState {
         }
         project.recompile();
         let info = project.info();
+        self.review.clear();
+        self.review.emit(&project.review.update("loaded"));
         *guard = Some(project);
         Ok(info)
     }
@@ -694,6 +707,8 @@ impl AppState {
             Err(_) => DiskChange::Ignored,
         };
         if outcome == DiskChange::Reloaded {
+            let text = file.text().to_owned();
+            project.review.disk_replaced(path.relative(), &text);
             project.recompile();
         }
         outcome
@@ -729,8 +744,11 @@ impl AppState {
                         .read(path.relative())
                         .map_err(|r| refusal_code(&r))?;
                     file.keep_disk(bytes)?;
+                    let text = file.text().to_owned();
+                    project.review.disk_replaced(path.relative(), &text);
                 }
             }
+            let file = project.files.get(path.relative()).ok_or(NOT_FOUND)?;
             let opened = OpenedFile {
                 text: file.text().to_owned(),
                 version: file.version(),
@@ -765,6 +783,7 @@ impl AppState {
         self.offers().reset(generation);
         let offers = self.offers.clone();
         let listener = self.offer_listener.clone();
+        let review = self.review.clone();
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
             .name(format!("prelo-offers-{generation}"))
@@ -788,10 +807,148 @@ impl AppState {
                     if tx.send(compilation).is_err() {
                         break;
                     }
+                    // No máximo um `anchors_moved` por compilação (contracts/ipc.md da 004).
+                    review.flush_moved();
                 }
             })
             .expect("falha ao criar a thread das ofertas de cópia");
         rx
+    }
+
+    /// Usa `path` como `settings.json` (testes; em produção, a pasta de configuração do
+    /// sistema).
+    pub fn with_settings_path(mut self, path: PathBuf) -> Self {
+        self.settings_path = Some(path);
+        self
+    }
+
+    /// Nome de exibição lido agora das preferências (nunca da interface).
+    pub fn display_name(&self) -> Option<String> {
+        let path = self.settings_path.as_ref()?;
+        crate::review::identity::load(path)
+            .display_name()
+            .map(str::to_owned)
+    }
+
+    /// `get_identity` (contracts/ipc.md da 004): sem projeto, `owner` é `None`.
+    pub fn identity(&self) -> Identity {
+        let display_name = self.display_name();
+        let owner = self
+            .lock()
+            .as_ref()
+            .and_then(|p| p.record.record.owner().map(str::to_owned));
+        let is_owner = display_name.is_some() && display_name == owner;
+        Identity {
+            display_name,
+            owner,
+            is_owner,
+        }
+    }
+
+    /// `set_display_name`: apara, valida (`invalid_name`) e grava (`write_failed`).
+    pub fn set_display_name(&self, name: &str) -> Result<String, String> {
+        use crate::review::identity::{self, IdentityError};
+        let path = self.settings_path.as_ref().ok_or("write_failed")?;
+        match identity::set_display_name(path, name) {
+            Ok(settings) => Ok(settings.display_name().unwrap_or_default().to_owned()),
+            Err(IdentityError::InvalidName) => Err("invalid_name".into()),
+            Err(IdentityError::Io(e)) => {
+                eprintln!("prelo: preferências não gravadas: {e}");
+                Err("write_failed".into())
+            }
+        }
+    }
+
+    /// Roda `f` sobre a revisão do projeto aberto com a pessoa local como autora: o nome vem
+    /// das preferências e o dono do `project.json`, nunca da interface (FR-020).
+    fn with_review<T>(
+        &self,
+        f: impl FnOnce(&mut crate::review::ProjectReview, crate::review::Actor<'_>) -> T,
+    ) -> Result<T, String> {
+        let name = self.display_name();
+        let mut guard = self.lock();
+        let project = guard.as_mut().ok_or(NO_PROJECT)?;
+        let owner = project.record.record.owner().map(str::to_owned);
+        let actor = crate::review::Actor {
+            name: name.as_deref(),
+            owner: owner.as_deref(),
+        };
+        Ok(f(&mut project.review, actor))
+    }
+
+    /// Caminho de um `.typ` para comentar: fora da raiz (absoluto, `..` ou link) →
+    /// `out_of_scope` (contracts/ipc.md da 004).
+    fn review_path(&self, requested: &str) -> Result<String, String> {
+        let escapes =
+            is_absolute(requested) || requested.split(['/', '\\']).any(|part| part == "..");
+        if escapes {
+            return Err("out_of_scope".into());
+        }
+        let guard = self.lock();
+        let project = guard.as_ref().ok_or(NO_PROJECT)?;
+        match validate_path(&project.scope, requested) {
+            Ok(path) => Ok(path.relative),
+            Err(OUTSIDE) => Err("out_of_scope".into()),
+            Err(code) => Err(code.into()),
+        }
+    }
+
+    /// `create_thread`: cria a conversa e avisa a interface (`ReviewUpdate` `changed`).
+    pub fn create_thread(
+        &self,
+        path: &str,
+        from: u32,
+        to: u32,
+        body: &str,
+    ) -> Result<crate::review::ThreadView, String> {
+        let relative = self.review_path(path)?;
+        self.with_review(|review, actor| {
+            let view = review.create_thread(actor, &relative, from, to, body)?;
+            Ok((view, review.update("changed")))
+        })?
+        .map(|(view, update)| {
+            self.review.emit(&update);
+            view
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
+    /// `reply`: acrescenta uma mensagem; o estado da conversa não muda.
+    pub fn reply(&self, thread_id: &str, body: &str) -> Result<crate::review::ThreadView, String> {
+        self.with_review(|review, actor| {
+            let view = review.reply(actor, thread_id, body)?;
+            Ok((view, review.update("changed")))
+        })?
+        .map(|(view, update)| {
+            self.review.emit(&update);
+            view
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
+    /// `list_threads` da aba pedida.
+    pub fn list_threads(
+        &self,
+        status: crate::review::file::Status,
+    ) -> Result<Vec<crate::review::ThreadView>, String> {
+        self.with_review(|review, actor| review.list_threads(actor, status))
+    }
+
+    /// `known_names`: nomes que a caixa de menção sugere.
+    pub fn known_names(&self) -> Result<Vec<String>, String> {
+        self.with_review(|review, actor| review.known_names(actor))
+    }
+
+    /// Assina a revisão: `sink` recebe cada `ReviewUpdate` (contracts/ipc.md da 004).
+    pub fn subscribe_review(
+        &self,
+        sink: impl Fn(&crate::review::ReviewUpdate) + Send + Sync + 'static,
+    ) {
+        self.review.subscribe(Arc::new(sink));
+        // Como a prévia: quem assina recebe logo o estado atual, se há projeto aberto.
+        if let Some(project) = self.lock().as_ref() {
+            self.review.emit(&project.review.update("loaded"));
+        }
     }
 
     /// Assina a prévia: `sink` recebe cada `PreviewUpdate`, e logo a prévia atual, se houver.
@@ -915,23 +1072,32 @@ impl AppState {
     }
 
     pub fn open_file(&self, requested: &str) -> Result<OpenedFile, String> {
+        let hub = self.review.clone();
         self.with_path(requested, |project, path| {
-            if let Some(file) = project.files.get(path.relative()) {
-                return Ok(OpenedFile {
+            let opened = match project.files.get(path.relative()) {
+                Some(file) => OpenedFile {
                     text: file.text().to_owned(),
                     version: file.version(),
-                });
-            }
-            let bytes = project
-                .scope
-                .read(path.relative())
-                .map_err(|r| refusal_code(&r))?;
-            let file = OpenFile::from_bytes(bytes)?;
-            let opened = OpenedFile {
-                text: file.text().to_owned(),
-                version: file.version(),
+                },
+                None => {
+                    let bytes = project
+                        .scope
+                        .read(path.relative())
+                        .map_err(|r| refusal_code(&r))?;
+                    let file = OpenFile::from_bytes(bytes)?;
+                    let opened = OpenedFile {
+                        text: file.text().to_owned(),
+                        version: file.version(),
+                    };
+                    project.files.insert(path.relative().to_owned(), file);
+                    opened
+                }
             };
-            project.files.insert(path.relative().to_owned(), file);
+            // Comentários do arquivo que passa a estar no editor (004).
+            if path.relative().ends_with(".typ") {
+                project.review.open_doc(path.relative(), &opened.text);
+                hub.emit(&project.review.update("loaded"));
+            }
             Ok(opened)
         })
     }
@@ -945,6 +1111,14 @@ impl AppState {
         self.with_path(requested, |project, path| {
             let file = project.files.get_mut(path.relative()).ok_or(NOT_FOUND)?;
             let version = file.edit(version, changes)?;
+            // O documento CRDT recebe os mesmos deltas, na mesma seção travada (004, T013).
+            project.review.edit(path.relative(), changes);
+            if project.review.active() == Some(path.relative())
+                && project.review.has_open_threads_in(path.relative())
+            {
+                self.review
+                    .defer_moved(project.review.update("anchors_moved"));
+            }
             // A prévia acompanha o texto não salvo (FR-013).
             project.recompile();
             Ok(version)
@@ -998,6 +1172,16 @@ impl AppState {
                 .and_then(|path| file.save(path.absolute()));
             if saved.is_err() {
                 failed.push(relative.clone());
+            }
+        }
+        // Estado CRDT no mesmo ciclo do salvamento (research.md R3): só dos arquivos cujo texto
+        // já está no disco, para o estado nunca adiantar o `.typ`.
+        for relative in project.review.doc_paths() {
+            let on_disk = project.files.get(&relative).is_some_and(|f| !f.is_dirty());
+            if on_disk {
+                if let Err(e) = project.review.save_doc(&relative) {
+                    eprintln!("prelo: estado das âncoras de {relative} não gravado: {e}");
+                }
             }
         }
         failed.sort();
@@ -1462,6 +1646,137 @@ pub fn compile_now(
     state
         .compile_now()
         .map(|compile_id| CompileNowResult { compile_id })
+}
+
+/// `get_identity` (004).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity {
+    pub display_name: Option<String>,
+    pub owner: Option<String>,
+    pub is_owner: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NameArgs {
+    name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayNameResult {
+    display_name: String,
+}
+
+/// Nome de exibição e dono do projeto aberto (004).
+#[tauri::command(async)]
+pub fn get_identity(state: State<'_, AppState>, request: Request<'_>) -> Result<Identity, String> {
+    no_args(&request)?;
+    Ok(state.identity())
+}
+
+/// Grava o nome de exibição nas preferências (004, FR-005).
+#[tauri::command(async)]
+pub fn set_display_name(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<DisplayNameResult, String> {
+    let NameArgs { name } = args(&request)?;
+    state
+        .set_display_name(&name)
+        .map(|display_name| DisplayNameResult { display_name })
+}
+
+/// Canal da revisão: recebe cada `ReviewUpdate` (004). Assinar de novo troca o canal.
+#[tauri::command(async)]
+pub fn subscribe_review(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+    channel: Channel<crate::review::ReviewUpdate>,
+) -> Result<(), String> {
+    let _: ChannelArgs = args(&request)?;
+    state.subscribe_review(move |update| {
+        let _ = channel.send(update.clone());
+    });
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateThreadArgs {
+    path: String,
+    from: u32,
+    to: u32,
+    body: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReplyArgs {
+    thread_id: String,
+    body: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListThreadsArgs {
+    status: TabArg,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum TabArg {
+    Open,
+    Resolved,
+}
+
+/// Abre uma conversa no trecho `[from, to)` de um `.typ` aberto (004, FR-001).
+#[tauri::command(async)]
+pub fn create_thread(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let CreateThreadArgs {
+        path,
+        from,
+        to,
+        body,
+    } = args(&request)?;
+    state.create_thread(&path, from, to, &body)
+}
+
+/// Responde numa conversa (004, FR-003).
+#[tauri::command(async)]
+pub fn reply(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let ReplyArgs { thread_id, body } = args(&request)?;
+    state.reply(&thread_id, &body)
+}
+
+/// Conversas abertas ou resolvidas (004, FR-010/FR-016).
+#[tauri::command(async)]
+pub fn list_threads(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<Vec<crate::review::ThreadView>, String> {
+    let ListThreadsArgs { status } = args(&request)?;
+    state.list_threads(match status {
+        TabArg::Open => crate::review::file::Status::Open,
+        TabArg::Resolved => crate::review::file::Status::Resolved,
+    })
+}
+
+/// Nomes conhecidos para a menção (004, FR-004).
+#[tauri::command(async)]
+pub fn known_names(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<Vec<String>, String> {
+    no_args(&request)?;
+    state.known_names()
 }
 
 #[tauri::command(async)]

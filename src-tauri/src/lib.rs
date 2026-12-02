@@ -5,6 +5,7 @@ pub mod diagnostic;
 pub mod fs;
 pub mod lang_service;
 pub mod project;
+pub mod review;
 #[cfg(feature = "self-test")]
 mod self_test;
 pub mod trust;
@@ -21,7 +22,12 @@ use tauri::{Builder, Emitter, Manager, Runtime};
 /// specs/003-editor-local/contracts/ipc.md) com o estado padrão do núcleo.
 /// Recebe o builder de fora para os testes de contrato usarem `tauri::test::mock_builder()`.
 pub fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
-    configure_with_state(builder, commands::AppState::default())
+    let state = commands::AppState::default();
+    // Build de teste (autoteste e e2e): o nome de exibição vai para uma pasta temporária,
+    // nunca para as preferências reais da máquina (004, T032).
+    #[cfg(feature = "self-test")]
+    let state = state.with_settings_path(self_test::settings_path());
+    configure_with_state(builder, state)
 }
 
 /// Como [`configure`], com o estado do núcleo dado (os testes trocam o motor por um falso).
@@ -57,6 +63,13 @@ pub fn configure_with_state<R: Runtime>(
             commands::jump_from_cursor,
             commands::jump_from_click,
             commands::outline,
+            commands::create_thread,
+            commands::reply,
+            commands::list_threads,
+            commands::known_names,
+            commands::get_identity,
+            commands::set_display_name,
+            commands::subscribe_review,
             commands::compile_now,
             commands::subscribe_preview,
             commands::page_svg,
@@ -102,6 +115,13 @@ pub fn configure_with_state<R: Runtime>(
             commands::jump_from_cursor,
             commands::jump_from_click,
             commands::outline,
+            commands::create_thread,
+            commands::reply,
+            commands::list_threads,
+            commands::known_names,
+            commands::get_identity,
+            commands::set_display_name,
+            commands::subscribe_review,
             commands::compile_now,
             commands::subscribe_preview,
             commands::page_svg,

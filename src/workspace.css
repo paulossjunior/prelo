@@ -324,6 +324,17 @@ body { background: var(--bg); color: var(--fg); font: 13px/1.5 var(--f-body); }
   white-space: pre-wrap; font: 11px/1.45 var(--f-mono); background: var(--surface-2);
   padding: 8px; border-radius: 6px; max-height: 220px; overflow: auto;
 }
+/* Campo de nome (004, identidade): rótulo acima, dica e erro abaixo. */
+.ws-modal label, .ws-settings-section label { display: block; margin: 8px 0 4px; color: var(--ink); }
+.ws-modal input[type="text"], .ws-settings-section input[type="text"] {
+  width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; color: var(--fg);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+}
+.ws-field-hint { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.ws-field-error { background: var(--err-bg); color: var(--err); padding: 6px 10px; border-radius: 6px; margin: 8px 0 0; }
+.ws-field-error[hidden] { display: none; }
+.ws-settings-section { display: grid; gap: 2px; justify-items: start; }
+.ws-settings-section input[type="text"] { max-width: 360px; }
 .ws-modal details { margin: 4px 0; }
 .ws-modal summary { cursor: pointer; }
 
@@ -427,3 +438,56 @@ button.pb-item:hover { background: var(--accent-soft); }
 .prelo-editor .cm-diagnostic-error { border-left-color: var(--err); }
 .prelo-editor .cm-diagnostic-warning { border-left-color: var(--warn); }
 .pv-error-show { margin-left: 8px; }
+
+/* ---- Comentários: marcas no editor (004, T028; FR-010) ---- */
+.prelo-editor .cm-review-mark {
+  background: var(--cmt-bg);
+  border-bottom: 2px solid var(--cmt);
+  cursor: pointer;
+}
+/* Conversas sobrepostas: a interna ganha borda dupla para se distinguir. */
+.prelo-editor .cm-review-mark .cm-review-mark { border-bottom-style: double; border-bottom-width: 3px; }
+.prelo-editor .cm-review-mark-active { outline: 2px solid var(--cmt); outline-offset: 1px; border-radius: 2px; }
+
+/* ---- Comentários: painel de revisão e caixa de mensagem (004, T029/T030) ---- */
+.review-panel { display: flex; flex-direction: column; gap: 8px; padding: 8px; min-height: 0; overflow: auto; background: var(--surface); }
+.review-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+.review-tab { font: inherit; font-size: 12px; padding: 4px 8px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); cursor: pointer; }
+.review-tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.review-count { display: inline-block; min-width: 1.4em; padding: 0 4px; border-radius: 8px; background: var(--surface-2); text-align: center; font-size: 11px; }
+.review-empty { color: var(--muted); font-size: 12.5px; }
+.review-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.review-card { border: 1px solid var(--line); border-left: 3px solid var(--cmt); border-radius: 6px; padding: 8px; background: var(--surface); }
+.review-card.is-active { border-color: var(--cmt); box-shadow: 0 0 0 1px var(--cmt); }
+.review-card.is-detached { border-left-color: var(--muted); }
+.review-quote { display: block; width: 100%; text-align: left; font: inherit; font-size: 12px; font-style: italic; color: var(--muted); background: var(--cmt-bg); border: 0; border-radius: 4px; padding: 4px 6px; cursor: pointer; overflow-wrap: anywhere; }
+.review-quote:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.review-detached { margin: 4px 0 0; font-size: 11.5px; color: var(--del); }
+.review-messages { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.review-message-head { display: flex; gap: 6px; align-items: baseline; font-size: 11.5px; }
+.review-author { font-weight: 600; color: var(--ink); }
+.review-message-head time { color: var(--muted); }
+.review-body { margin: 2px 0 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.review-deleted { color: var(--muted); font-style: italic; }
+.review-mention, .cm-mention { color: var(--accent); background: var(--accent-soft); border-radius: 3px; padding: 0 2px; font-weight: 600; }
+.review-reply { margin-top: 6px; }
+.review-composer { display: flex; flex-direction: column; gap: 4px; }
+.review-composer-input { border: 1px solid var(--line); border-radius: 4px; background: var(--code-bg); max-height: 12em; overflow: auto; }
+.review-composer-input:focus-within { border-color: var(--accent); }
+.review-composer-input .cm-content { font-family: var(--f-body); font-size: 13px; padding: 4px 6px; min-height: 3em; }
+.review-composer-input .cm-editor.cm-focused { outline: none; }
+.review-composer-bar { display: flex; align-items: center; gap: 6px; }
+.review-composer-status { flex: 1; font-size: 11.5px; color: var(--muted); }
+.review-composer-status.is-warning { color: var(--warn); }
+
+/* ---- Comentários: coluna do painel ao lado do editor (004, T031) ---- */
+.ws-editor-row { display: flex; min-height: 0; min-width: 0; }
+.ws-editor-row > .ws-editor { flex: 1; min-width: 0; }
+.ws-review { width: 300px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: auto; background: var(--surface); }
+.ws-review[hidden] { display: none; }
+.ws-review > .review-panel { flex: 1; }
+.ws-review-draft-slot:not(:empty) { padding: 8px 8px 0; }
+.review-draft h4 { margin: 0 0 6px; font-size: 12px; color: var(--ink); }
+.review-draft > .btn { margin-top: 4px; }
+.ws-review-warn { color: var(--warn); font-size: 11.5px; }
+.ws-review-warn[hidden] { display: none; }

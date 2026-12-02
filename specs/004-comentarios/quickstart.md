@@ -7,7 +7,7 @@ publicado no macOS.
 ## Pré-requisitos
 
 - Build da `1.1.0` (ou `npm run tauri dev` em desenvolvimento).
-- Projeto de fixture `fixtures/review/artigo` (3 seções, `main.typ` + `cap/metodo.typ`).
+- Projeto de fixture `src-tauri/tests/fixtures/review/artigo` (3 seções, `main.typ` + `cap/metodo.typ`).
 - `typst` 0.15.1 de linha de comando **só** para o passo 9 (comparação).
 
 ## Passos

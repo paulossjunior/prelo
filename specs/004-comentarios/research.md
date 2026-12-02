@@ -55,6 +55,14 @@ de um teste de viabilidade antes das tarefas que dependem deles (ver tasks.md).
   conversas daquele arquivo ficam "trecho removido".
 - **Alternativas**: substituir o texto inteiro — descartado: apagaria todos os itens e
   descolaria todas as âncoras.
+- **Limite conhecido** (achado no T021): uma mudança externa traz só o texto final, sem
+  intenção. Quando o texto apagado tem caracteres iguais aos da vizinhança, o diff mínimo
+  pode "guardar" um caractere de dentro do trecho e apagar o vizinho igual. A conversa fica
+  presa num caractere de texto idêntico em vez de "trecho removido". Nada se perde (FR-009),
+  e edições pelo editor não têm esse limite, porque chegam como deltas exatos.
+- **Borda com início apagado** (achado no T021): se o primeiro caractere do trecho foi
+  apagado, o início fica no item apagado, e o yrs insere texto novo depois dele. Digitar
+  nessa posição entra no trecho: apagar o começo e digitar no lugar é substituir o começo.
 
 ## R5 Arquivo `.prelo/review.json`
 
@@ -112,6 +120,14 @@ de um teste de viabilidade antes das tarefas que dependem deles (ver tasks.md).
 - **Spike**: confirmar que `image` com PDF e parâmetro `page` funciona no typst 0.15.1 com
   fidelidade vetorial. **Fallback**: SVG da página (`typst-svg`, já usado na prévia) como
   imagem; perde texto selecionável no PDF de comentários, aceitável para leitura.
+- **Resultado do spike (T001, 2026-12-02)**: funciona. Em `src-tauri/tests/spike_pdf_image.rs`,
+  um PDF de três páginas exportado em memória entra com `image(read("doc.pdf", encoding:
+  none), format: "pdf", page: 2)`: o item no quadro é `ImageKind::Pdf` (vetorial, sem
+  rasterizar), com o tamanho da página 2 (300 × 400 pt); a grade com a coluna de 6 cm compila
+  e exporta para PDF; nota com `#import` e `<script>` passada como `str` sai literal. O
+  fallback SVG não é necessário. Para T060: no spike o PDF foi gravado numa pasta temporária
+  fora do projeto; a implementação deve servir os bytes por um arquivo virtual do World, sem
+  gravar nada.
 - **Colisão de notas**: notas empilham em ordem de y; se não couberem na coluna da página,
   continuam numa página de continuação com referência numerada.
 - **Alternativas**: injetar notas de margem no fonte (`place` no trecho) — descartado: muda o

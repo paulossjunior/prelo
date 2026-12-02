@@ -36,6 +36,10 @@ pub struct ProjectRecord {
     compiler_extra: Map<String, Value>,
 }
 
+/// Nome de dono recusado por [`ProjectRecord::set_owner`] (vazio, longo ou com controle).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidOwner;
+
 /// Por que o registro foi considerado inválido. Toda variante vira o aviso `project_json_invalid`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidReason {
@@ -174,6 +178,29 @@ impl ProjectRecord {
     /// `main` registrado ou [`DEFAULT_MAIN`].
     pub fn main_or_default(&self) -> &str {
         self.main.as_deref().unwrap_or(DEFAULT_MAIN)
+    }
+
+    /// Nome do dono (`owner.name`, FR-027). Ausente ou inválido → `None`.
+    pub fn owner(&self) -> Option<&str> {
+        self.extra
+            .get("owner")?
+            .get("name")?
+            .as_str()
+            .filter(|name| crate::review::file::is_name(name))
+    }
+
+    /// Registra o dono, preservando outros campos de `owner`. Nome inválido → `Err`.
+    pub fn set_owner(&mut self, name: &str) -> Result<(), InvalidOwner> {
+        if !crate::review::file::is_name(name) {
+            return Err(InvalidOwner);
+        }
+        let mut owner = match self.extra.remove("owner") {
+            Some(Value::Object(map)) => map,
+            _ => Map::new(),
+        };
+        owner.insert("name".into(), Value::String(name.to_owned()));
+        self.extra.insert("owner".into(), Value::Object(owner));
+        Ok(())
     }
 
     /// Só `choose_main_file` chama isto. Recusa caminho absoluto, com `..`, vazio ou com `\0`.
@@ -694,5 +721,39 @@ mod tests {
         let msg = InvalidReason::TooLarge.to_string();
         assert!(msg.contains(RECORD_PATH), "{msg}");
         assert_eq!(InvalidReason::TooLarge.code(), "project_json_invalid");
+    }
+
+    #[test]
+    fn owner_is_read_and_rewritten_preserving_unknown_fields() {
+        let mut record = ProjectRecord::parse(
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"},"owner":{"name":"Ana","desde":"2026"},"x":1}"#,
+        )
+        .unwrap();
+        assert_eq!(record.owner(), Some("Ana"));
+        record.set_owner("Bruno").unwrap();
+        let back = json(&record.to_json());
+        assert_eq!(
+            back["owner"],
+            serde_json::json!({ "name": "Bruno", "desde": "2026" })
+        );
+        assert_eq!(back["x"], 1);
+    }
+
+    #[test]
+    fn missing_or_invalid_owner_is_none() {
+        for raw in [
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"}}"#.as_slice(),
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"},"owner":"Ana"}"#,
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"},"owner":{"name":""}}"#,
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"},"owner":{"name":7}}"#,
+        ] {
+            let record = ProjectRecord::parse(raw).expect("owner inválido não invalida o registro");
+            assert_eq!(record.owner(), None, "{}", String::from_utf8_lossy(raw));
+        }
+        let mut record = ProjectRecord::new(EMBEDDED);
+        assert!(record.set_owner("").is_err());
+        assert!(record.set_owner(&"N".repeat(101)).is_err());
+        record.set_owner("Ana").unwrap();
+        assert_eq!(json(&record.to_json())["owner"]["name"], "Ana");
     }
 }
