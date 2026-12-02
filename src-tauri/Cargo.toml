@@ -52,6 +52,8 @@ yrs = "=0.28.2"
 similar = "=3.2.1"
 # Âncoras em base64 no review.json (data-model.md); já vinha na árvore, MIT OR Apache-2.0.
 base64 = "0.22"
+# Ids de conversa e mensagem (128 bits aleatórios, research R5); já na árvore, MIT OR Apache-2.0.
+getrandom = "0.4"
 
 # Regra de escopo de arquivo (fs/scope.rs, research R11): abertura com O_NONBLOCK/O_NOFOLLOW e
 # caminho real do descritor (F_GETPATH no macOS; GetFinalPathNameByHandleW no Windows).

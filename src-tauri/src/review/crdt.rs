@@ -238,6 +238,13 @@ impl CrdtDoc {
     }
 }
 
+/// Confere que as duas pontas da âncora decodificam (validação do `review.json`).
+pub(crate) fn check_anchor(anchor: &Anchor) -> Result<(), BadAnchor> {
+    decode_index(&anchor.start)?;
+    decode_index(&anchor.end)?;
+    Ok(())
+}
+
 /// base64 → `StickyIndex` relativo a um item (o único tipo que [`CrdtDoc::anchor`] cria).
 fn decode_index(encoded: &str) -> Result<StickyIndex, BadAnchor> {
     // base64 de 256 bytes tem 344 caracteres; nada maior é decodificado.
