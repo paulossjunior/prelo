@@ -22,7 +22,12 @@ use tauri::{Builder, Emitter, Manager, Runtime};
 /// specs/003-editor-local/contracts/ipc.md) com o estado padrão do núcleo.
 /// Recebe o builder de fora para os testes de contrato usarem `tauri::test::mock_builder()`.
 pub fn configure<R: Runtime>(builder: Builder<R>) -> Builder<R> {
-    configure_with_state(builder, commands::AppState::default())
+    let state = commands::AppState::default();
+    // Build de teste (autoteste e e2e): o nome de exibição vai para uma pasta temporária,
+    // nunca para as preferências reais da máquina (004, T032).
+    #[cfg(feature = "self-test")]
+    let state = state.with_settings_path(self_test::settings_path());
+    configure_with_state(builder, state)
 }
 
 /// Como [`configure`], com o estado do núcleo dado (os testes trocam o motor por um falso).
