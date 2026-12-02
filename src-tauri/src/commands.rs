@@ -462,6 +462,9 @@ pub struct AppState {
     offer_listener: Arc<RwLock<Option<CopyOfferListener>>>,
     /// Assinantes do `ReviewUpdate` (004).
     review: Arc<crate::review::ReviewHub>,
+    /// `settings.json` com o nome de exibição (004, research R6); `None` se o sistema não
+    /// tem pasta de configuração.
+    settings_path: Option<PathBuf>,
 }
 
 /// Quem recebe cada oferta nova de cópia para o projeto.
@@ -487,6 +490,7 @@ impl AppState {
             offers: Arc::default(),
             offer_listener: Arc::default(),
             review: Arc::default(),
+            settings_path: crate::review::identity::settings_path(),
         }
     }
 
@@ -813,9 +817,46 @@ impl AppState {
 
     /// Usa `path` como `settings.json` (testes; em produção, a pasta de configuração do
     /// sistema).
-    pub fn with_settings_path(self, path: std::path::PathBuf) -> Self {
-        let _ = path;
-        todo!("T019")
+    pub fn with_settings_path(mut self, path: PathBuf) -> Self {
+        self.settings_path = Some(path);
+        self
+    }
+
+    /// Nome de exibição lido agora das preferências (nunca da interface).
+    pub fn display_name(&self) -> Option<String> {
+        let path = self.settings_path.as_ref()?;
+        crate::review::identity::load(path)
+            .display_name()
+            .map(str::to_owned)
+    }
+
+    /// `get_identity` (contracts/ipc.md da 004): sem projeto, `owner` é `None`.
+    pub fn identity(&self) -> Identity {
+        let display_name = self.display_name();
+        let owner = self
+            .lock()
+            .as_ref()
+            .and_then(|p| p.record.record.owner().map(str::to_owned));
+        let is_owner = display_name.is_some() && display_name == owner;
+        Identity {
+            display_name,
+            owner,
+            is_owner,
+        }
+    }
+
+    /// `set_display_name`: apara, valida (`invalid_name`) e grava (`write_failed`).
+    pub fn set_display_name(&self, name: &str) -> Result<String, String> {
+        use crate::review::identity::{self, IdentityError};
+        let path = self.settings_path.as_ref().ok_or("write_failed")?;
+        match identity::set_display_name(path, name) {
+            Ok(settings) => Ok(settings.display_name().unwrap_or_default().to_owned()),
+            Err(IdentityError::InvalidName) => Err("invalid_name".into()),
+            Err(IdentityError::Io(e)) => {
+                eprintln!("prelo: preferências não gravadas: {e}");
+                Err("write_failed".into())
+            }
+        }
     }
 
     /// Assina a revisão: `sink` recebe cada `ReviewUpdate` (contracts/ipc.md da 004).
@@ -824,6 +865,10 @@ impl AppState {
         sink: impl Fn(&crate::review::ReviewUpdate) + Send + Sync + 'static,
     ) {
         self.review.subscribe(Arc::new(sink));
+        // Como a prévia: quem assina recebe logo o estado atual, se há projeto aberto.
+        if let Some(project) = self.lock().as_ref() {
+            self.review.emit(&project.review.update("loaded"));
+        }
     }
 
     /// Assina a prévia: `sink` recebe cada `PreviewUpdate`, e logo a prévia atual, se houver.
@@ -1521,6 +1566,60 @@ pub fn compile_now(
     state
         .compile_now()
         .map(|compile_id| CompileNowResult { compile_id })
+}
+
+/// `get_identity` (004).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity {
+    pub display_name: Option<String>,
+    pub owner: Option<String>,
+    pub is_owner: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NameArgs {
+    name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayNameResult {
+    display_name: String,
+}
+
+/// Nome de exibição e dono do projeto aberto (004).
+#[tauri::command(async)]
+pub fn get_identity(state: State<'_, AppState>, request: Request<'_>) -> Result<Identity, String> {
+    no_args(&request)?;
+    Ok(state.identity())
+}
+
+/// Grava o nome de exibição nas preferências (004, FR-005).
+#[tauri::command(async)]
+pub fn set_display_name(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<DisplayNameResult, String> {
+    let NameArgs { name } = args(&request)?;
+    state
+        .set_display_name(&name)
+        .map(|display_name| DisplayNameResult { display_name })
+}
+
+/// Canal da revisão: recebe cada `ReviewUpdate` (004). Assinar de novo troca o canal.
+#[tauri::command(async)]
+pub fn subscribe_review(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+    channel: Channel<crate::review::ReviewUpdate>,
+) -> Result<(), String> {
+    let _: ChannelArgs = args(&request)?;
+    state.subscribe_review(move |update| {
+        let _ = channel.send(update.clone());
+    });
+    Ok(())
 }
 
 #[tauri::command(async)]

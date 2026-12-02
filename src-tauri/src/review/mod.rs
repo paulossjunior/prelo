@@ -362,11 +362,9 @@ pub struct ReviewHub {
 }
 
 impl ReviewHub {
+    /// Troca o assinante (uma webview recarregada assina de novo; como a prévia).
     pub fn subscribe(&self, sink: ReviewSink) {
-        self.sinks
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(sink);
+        *self.sinks.write().unwrap_or_else(PoisonError::into_inner) = vec![sink];
     }
 
     pub fn emit(&self, update: &ReviewUpdate) {

@@ -66,6 +66,13 @@ describe("askDisplayName", () => {
     await expect(result).resolves.toBeNull();
   });
 
+  it("nome com caractere de controle nem chega ao núcleo", () => {
+    const p = parent();
+    void askDisplayName(p);
+    type(input(p)!, "Ana\u0007");
+    expect(button(p, /continuar/i)!.disabled).toBe(true);
+  });
+
   it("nome vazio ou longo demais não confirma e explica o limite", async () => {
     const p = parent();
     void askDisplayName(p);
@@ -132,10 +139,12 @@ describe("ensureDisplayName", () => {
     const p = parent();
     const result = ensureDisplayName(core.ipc, p);
     await settle();
-    type(input(p)!, "Ana\u0007");
+    // A tela aceita; o núcleo recusa na primeira vez.
+    type(input(p)!, "Ana Souza");
     button(p, /continuar/i)!.click();
     await settle();
     expect(p.querySelector("[role=alert]")?.textContent).toMatch(/nome/i);
+    expect(dialog(p)).not.toBeNull();
     type(input(p)!, "Ana");
     button(p, /continuar/i)!.click();
     await expect(result).resolves.toBe("Ana");

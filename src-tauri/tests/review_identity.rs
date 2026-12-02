@@ -160,7 +160,20 @@ fn owner_comes_from_the_open_project() {
 #[test]
 fn subscribe_review_is_registered() {
     let h = harness();
-    // Sem o canal, os argumentos estão errados; o comando existe (não é "não registrado").
+    // Sem o canal o Tauri recusa antes do núcleo, como no `subscribe_preview`; a mensagem
+    // cita a chave que falta, o que só acontece com comando registrado.
     let err = h.invoke("subscribe_review", json!({})).unwrap_err();
-    assert_eq!(err, json!("invalid_arguments"));
+    assert!(
+        err.as_str()
+            .is_some_and(|e| e.contains("missing required key channel")),
+        "{err}"
+    );
+    let unknown = h.invoke("subscribe_reviews", json!({})).unwrap_err();
+    assert!(
+        !unknown
+            .as_str()
+            .unwrap_or_default()
+            .contains("missing required key"),
+        "{unknown}"
+    );
 }

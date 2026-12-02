@@ -324,6 +324,17 @@ body { background: var(--bg); color: var(--fg); font: 13px/1.5 var(--f-body); }
   white-space: pre-wrap; font: 11px/1.45 var(--f-mono); background: var(--surface-2);
   padding: 8px; border-radius: 6px; max-height: 220px; overflow: auto;
 }
+/* Campo de nome (004, identidade): rótulo acima, dica e erro abaixo. */
+.ws-modal label, .ws-settings-section label { display: block; margin: 8px 0 4px; color: var(--ink); }
+.ws-modal input[type="text"], .ws-settings-section input[type="text"] {
+  width: 100%; box-sizing: border-box; padding: 6px 8px; font: inherit; color: var(--fg);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+}
+.ws-field-hint { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.ws-field-error { background: var(--err-bg); color: var(--err); padding: 6px 10px; border-radius: 6px; margin: 8px 0 0; }
+.ws-field-error[hidden] { display: none; }
+.ws-settings-section { display: grid; gap: 2px; justify-items: start; }
+.ws-settings-section input[type="text"] { max-width: 360px; }
 .ws-modal details { margin: 4px 0; }
 .ws-modal summary { cursor: pointer; }
 
