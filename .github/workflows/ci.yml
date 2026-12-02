@@ -164,8 +164,9 @@ jobs:
 
   # Equivalência com o `typst` de linha de comando (T070; FR-031, SC-005): o PDF do Prelo e o do
   # `typst` 0.15.1, com o mesmo conjunto de fontes, renderizados e comparados página a página
-  # (src-tauri/tests/equivalence.rs, feature `equivalence`). O `typst` é instalado só neste job,
-  # do release oficial com SHA-256 fixado; o job `verify` e o app continuam sem `typst` (FR-010).
+  # (src-tauri/tests/equivalence.rs e review_typ_pure.rs da 004, feature `equivalence`). O
+  # `typst` é instalado só neste job, do release oficial com SHA-256 fixado; o job `verify` e o
+  # app continuam sem `typst` (FR-010).
   equivalence:
     name: equivalence (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -225,7 +226,7 @@ jobs:
         env:
           PRELO_EQUIVALENCE_REQUIRED: "1"
           PRELO_EQUIVALENCE_OUT: ${{ runner.temp }}/equivalence
-        run: cargo test --manifest-path src-tauri/Cargo.toml --features equivalence --test equivalence -- --nocapture
+        run: cargo test --manifest-path src-tauri/Cargo.toml --features equivalence --test equivalence --test review_typ_pure -- --nocapture
 
       - name: PDFs que diferem (em falha)
         if: failure()
