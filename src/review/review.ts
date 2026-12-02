@@ -87,6 +87,12 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
   const panel = mountReviewPanel(aside, {
     ipc,
     onOpenThread: (thread) => void openThread(thread),
+    dialogParent: opts.dialogParent,
+    selection: () => {
+      const editor = opts.editor();
+      if (!editor || !isTypst(editor.path)) return null;
+      return { path: editor.path, ...editor.selection() };
+    },
   });
 
   function show(visible: boolean) {
