@@ -101,7 +101,7 @@ trecho, fechar e reabrir; `.typ` compila no `typst` CLI sem vestígio.
 - [x] T029 [US1] Implementar `src/review/panel.ts` (painel recolhível no padrão de `src/panes.ts`, aba "Abertos") e estilos em `src/workspace.css`, até T025 passar
 - [x] T030 [US1] Implementar `src/review/composer.ts` (CodeMirror mínimo com `@codemirror/autocomplete`) e a ação "Comentar" (menu e atalho; indisponível sem seleção) em `src/workspace.ts`, até T026 passar
 - [x] T031 [US1] Testes em `src/workspace.test.ts`, depois ligação em `src/workspace.ts`: abrir projeto assina `subscribe_review`; trocar de projeto limpa marcas e painel; avisos de `ReviewUpdate.warnings` aparecem na barra de status
-- [ ] T032 [US1] e2e em `e2e/review.e2e.ts`: selecionar, comentar, responder com menção, editar antes do trecho, conferir marca no lugar
+- [x] T032 [US1] e2e em `e2e/review.e2e.ts`: selecionar, comentar, responder com menção, editar antes do trecho, conferir marca no lugar
 
 **Checkpoint**: US1 funcional e testável sozinha (MVP).
 
