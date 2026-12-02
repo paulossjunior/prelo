@@ -863,7 +863,12 @@ describe("comentários (004, T031)", () => {
     ...over,
   });
 
+  /** O diálogo aberto mais recente ("Sobre" fica montado e escondido desde o início). */
+  const lastDialog = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>("[role='dialog']")].at(-1);
+
   function reviewSetup(extra: Parameters<typeof fakeCore>[0] = {}) {
+    // A caixa de mensagem rola até o cursor, o que mede `Range` no jsdom.
+    stubRangeLayout();
     return setup({
       subscribe_review: () => null,
       list_threads: () => [THREAD],
@@ -954,7 +959,15 @@ describe("comentários (004, T031)", () => {
   });
 
   it("Comentar com seleção abre a caixa e cria a conversa no trecho", async () => {
-    const { core, root, ws } = reviewSetup();
+    const created = { ...THREAD, id: "t2" };
+    let threads = [THREAD];
+    const { core, root, ws } = reviewSetup({
+      list_threads: () => threads,
+      create_thread: (a) => {
+        threads = [THREAD, { ...created, range: { from: a.from as number, to: a.to as number } }];
+        return threads[1];
+      },
+    });
     await ws.ready;
     await ws.showProject(INFO);
     ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
@@ -970,7 +983,7 @@ describe("comentários (004, T031)", () => {
     await settle();
     expect(core.calls("create_thread")[0]?.args).toEqual({ path: "main.typ", from: 0, to: 12, body: "Fonte?" });
     expect(root.querySelector(".review-draft")).toBeNull();
-    expect(root.querySelector(".review-card.is-active")?.getAttribute("data-thread-id")).toBe("t1");
+    expect(root.querySelector(".review-card.is-active")?.getAttribute("data-thread-id")).toBe("t2");
   });
 
   it("sem nome, pede o nome antes do primeiro comentário", async () => {
@@ -987,7 +1000,7 @@ describe("comentários (004, T031)", () => {
     ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
     commentBtn(root)!.click();
     await settle();
-    const dialog = root.querySelector<HTMLElement>("[role='dialog']");
+    const dialog = lastDialog(root);
     expect(dialog?.textContent).toContain("Qual é o seu nome?");
     const input = dialog!.querySelector<HTMLInputElement>("input")!;
     input.value = "Bruno";
@@ -1007,7 +1020,7 @@ describe("comentários (004, T031)", () => {
     ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
     commentBtn(root)!.click();
     await settle();
-    button(root.querySelector("[role='dialog']")!, /Cancelar/)!.click();
+    button(lastDialog(root)!, /Cancelar/)!.click();
     await settle();
     expect(root.querySelector(".review-draft")).toBeNull();
   });
@@ -1048,11 +1061,11 @@ describe("comentários (004, T031)", () => {
     await ws.ready;
     button(root, /Preferências/)!.click();
     await settle();
-    const dialog = root.querySelector<HTMLElement>("[role='dialog']");
+    const dialog = lastDialog(root);
     expect(dialog?.textContent).toContain("Seu nome nos comentários");
     expect(dialog?.querySelector<HTMLInputElement>("input")?.value).toBe("Ana");
     expect(core.calls("get_identity")).toHaveLength(1);
     button(dialog!, /Fechar/)!.click();
-    expect(root.querySelector("[role='dialog']")).toBeNull();
+    expect(root.querySelector("[role='dialog'][aria-label='Preferências']")).toBeNull();
   });
 });

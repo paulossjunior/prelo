@@ -479,3 +479,15 @@ button.pb-item:hover { background: var(--accent-soft); }
 .review-composer-bar { display: flex; align-items: center; gap: 6px; }
 .review-composer-status { flex: 1; font-size: 11.5px; color: var(--muted); }
 .review-composer-status.is-warning { color: var(--warn); }
+
+/* ---- Comentários: coluna do painel ao lado do editor (004, T031) ---- */
+.ws-editor-row { display: flex; min-height: 0; min-width: 0; }
+.ws-editor-row > .ws-editor { flex: 1; min-width: 0; }
+.ws-review { width: 300px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: auto; background: var(--surface); }
+.ws-review[hidden] { display: none; }
+.ws-review > .review-panel { flex: 1; }
+.ws-review-draft-slot:not(:empty) { padding: 8px 8px 0; }
+.review-draft h4 { margin: 0 0 6px; font-size: 12px; color: var(--ink); }
+.review-draft > .btn { margin-top: 4px; }
+.ws-review-warn { color: var(--warn); font-size: 11.5px; }
+.ws-review-warn[hidden] { display: none; }

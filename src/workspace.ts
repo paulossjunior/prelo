@@ -37,6 +37,7 @@ import {
   type SourcePosition,
 } from "./ipc";
 import { mountPanes, type PanesHandle } from "./panes";
+import { mountReview, type ReviewHandle } from "./review/review";
 import { mountCompileNow, type CompileNowHandle } from "./preview/compile-now";
 import { mountPreview, type BlobUrls, type PreviewHandle } from "./preview/preview";
 import { mountSync, offsetOf, type SyncHandle } from "./preview/sync";
@@ -156,7 +157,10 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   locateBtn.disabled = true;
   editorHead.append(el("span", "ws-pane-title", "Editor"), editorPath, locateBtn);
   const editorBox = el("div", "ws-editor");
-  editorCol.append(editorHead, editorBox);
+  // Comentários (004): painel de revisão ao lado do editor, recolhível pelo botão "Revisão".
+  const editorRow = el("div", "ws-editor-row");
+  editorRow.append(editorBox);
+  editorCol.append(editorHead, editorRow);
   // Zoom do código (FR-013c): controles no cabeçalho; atalhos, roda e pinça só na área do editor.
   const editorZoom: EditorZoomHandle = mountEditorZoom({ header: editorHead, target: editorBox, key: null });
   const previewCol = el("div", "ws-col ws-col-preview");
@@ -178,6 +182,19 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
 
   app.append(top, message, exporter.errors, banner, packageBanner, body, status);
   root.replaceChildren(app);
+
+  // Comentários (004, T030/T031): marcas, painel, "Comentar", avisos e preferências.
+  const review: ReviewHandle = mountReview({
+    ipc,
+    dialogParent: app,
+    editor: () => editor,
+    openFile: (path) => openFile(path),
+    notify: (text) => showMessage(text),
+  });
+  editorHead.append(review.commentButton, review.toggle);
+  editorRow.append(review.aside);
+  status.insertBefore(review.warnings, compilerEl.previousSibling);
+  aboutBtn.before(review.settingsButton);
 
   // Painel "Erros" entre o corpo e a barra de status (FR-006a).
   const problems: ProblemsHandle = mountProblems(app, {
@@ -400,6 +417,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
     exporter.reset();
     compileNow.reset();
     outline.clear();
+    review.reset();
     // O núcleo recomeça a prévia ao abrir outro projeto: a interface também.
     preview.destroy();
     // O zoom da prévia é lembrado por projeto (FR-013a); `ProjectInfo` não traz o caminho da
@@ -506,6 +524,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
       text: opened.text,
       version: opened.version,
       tokenDelayMs: opts.tokenDelayMs,
+      onSelectThread: (id) => review.selectThread(id),
       onError: (err) => {
         if (err.code === CONFLICT) {
           void resolveConflict(path);
@@ -529,6 +548,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
       ),
     });
     editor = handle;
+    review.attachEditor(handle);
     editorZoom.attach(handle.view);
     saveEl.textContent = "Sem alterações";
     saveBtn.disabled = false;
@@ -608,6 +628,10 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
     } catch (err) {
       showError(toIpcError(err));
     }
+    // Núcleo sem comentários (versão antiga ou teste) não impede o resto da área.
+    ipc.subscribeReview((u) => review.onUpdate(u)).catch((err: unknown) =>
+      console.warn("comentários: sem assinatura da revisão", err),
+    );
     // Sem permissão de eventos na webview, escutar falha: o resto da área segue funcionando.
     watchExternalChanges(conflictOpts, resolveConflict).then(
       (stop) => stops.push(stop),
@@ -666,6 +690,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
       tree.destroy();
       outline.destroy();
       problems.destroy();
+      review.destroy();
       app.remove();
     },
   };

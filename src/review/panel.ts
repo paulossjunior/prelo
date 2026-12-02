@@ -20,6 +20,8 @@ export interface ReviewPanelHandle {
   refresh(): Promise<void>;
   /** Destaca o cartão da conversa (clique numa marca do editor) ou nenhum. */
   highlight(threadId: string | null): void;
+  /** Esvazia a lista sem chamar o núcleo (troca de projeto). */
+  clear(): void;
   destroy(): void;
 }
 
@@ -207,6 +209,13 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     element,
     refresh,
     highlight,
+    clear() {
+      generation++;
+      active = null;
+      alert.hidden = true;
+      render([]);
+      empty.hidden = true;
+    },
     destroy() {
       generation++;
       clearComposers();
