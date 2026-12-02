@@ -404,9 +404,138 @@ pub struct Actor<'a> {
     pub owner: Option<&'a str>,
 }
 
+/// Corpo aparado e dentro do limite (FR-021).
+fn check_body(body: &str) -> Result<String, &'static str> {
+    let body = body.trim();
+    match body.chars().count() {
+        0 => Err("body_empty"),
+        n if n > file::MAX_BODY_CHARS => Err("body_too_long"),
+        _ => Ok(body.to_owned()),
+    }
+}
+
+/// Texto UTF-16 `[from, to)` de `text`.
+fn slice_utf16(text: &str, from: u32, to: u32) -> String {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    String::from_utf16_lossy(&units[from as usize..to as usize])
+}
+
 impl ProjectReview {
+    fn writable(&self) -> Result<(), &'static str> {
+        match self.loaded.state {
+            ReviewState::Newer => Err("review_read_only"),
+            _ => Ok(()),
+        }
+    }
+
+    /// Menções `@{nome}` do corpo que são nomes conhecidos, na ordem, sem repetição (FR-004,
+    /// research R7). Nome desconhecido fica só como texto.
+    fn mentions(&self, body: &str, actor: Actor<'_>) -> Vec<String> {
+        let known = self.known_names(actor);
+        let mut found: Vec<String> = Vec::new();
+        let mut rest = body;
+        while let Some(start) = rest.find("@{") {
+            rest = &rest[start + 2..];
+            let Some(end) = rest.find('}') else { break };
+            let name = &rest[..end];
+            if known.iter().any(|k| k == name) && !found.iter().any(|f| f == name) {
+                found.push(name.to_owned());
+                if found.len() == file::MAX_MENTIONS {
+                    break;
+                }
+            }
+            rest = &rest[end + 1..];
+        }
+        found
+    }
+
+    fn new_message(&self, actor: Actor<'_>, author: &str, body: String) -> file::Message {
+        file::Message {
+            id: file::new_id(),
+            author: author.to_owned(),
+            at: file::now_rfc3339(),
+            mentions: self.mentions(&body, actor),
+            body,
+            deleted: false,
+            extra: serde_json::Map::new(),
+        }
+    }
+
+    /// Grava `review.json`; em falha devolve `write_failed` (o chamador desfaz a mudança).
+    fn persist(&mut self) -> Result<(), &'static str> {
+        file::save(&self.root, &mut self.loaded).map_err(|e| match e {
+            file::SaveError::ReadOnly => "review_read_only",
+            file::SaveError::Io(e) => {
+                eprintln!("prelo: review.json não gravado: {e}");
+                "write_failed"
+            }
+        })
+    }
+
+    fn valid_thread(&self, id: &str) -> Option<&file::Thread> {
+        match self.loaded.file.threads.get(id)? {
+            Entry::Valid(thread) => Some(thread),
+            Entry::Invalid { .. } => None,
+        }
+    }
+
+    /// Visão de uma conversa para a pessoa `actor`. Trecho só é resolvido com o arquivo aberto;
+    /// fechado, `range` é `None` sem `detached`.
+    fn view(&self, id: &str, thread: &file::Thread, actor: Actor<'_>) -> ThreadView {
+        let resolved = self
+            .docs
+            .get(&thread.file)
+            .map(|state| state.doc.resolve(&thread.anchor).ok().flatten());
+        let (range, detached) = match resolved {
+            Some(Some((from, to))) => (Some(Span { from, to }), false),
+            Some(None) => (None, true),
+            None => (None, false),
+        };
+        let me = actor.name;
+        let can_delete_thread =
+            me.is_some() && (me == Some(thread.opened_by.as_str()) || me == actor.owner);
+        ThreadView {
+            id: id.to_owned(),
+            path: thread.file.clone(),
+            quote: thread.quote.clone(),
+            status: match thread.status {
+                Status::Open => "open",
+                Status::Resolved => "resolved",
+            },
+            detached,
+            range,
+            opened_by: thread.opened_by.clone(),
+            opened_at: thread.opened_at.clone(),
+            status_by: thread.status_by.clone(),
+            status_at: thread.status_at.clone(),
+            messages: thread
+                .messages
+                .iter()
+                .map(|m| MessageView {
+                    id: m.id.clone(),
+                    author: m.author.clone(),
+                    at: m.at.clone(),
+                    body: m.body.clone(),
+                    mentions: m.mentions.clone(),
+                    deleted: m.deleted,
+                    can: Can {
+                        delete: !m.deleted && me == Some(m.author.as_str()),
+                    },
+                })
+                .collect(),
+            can: Can {
+                delete: can_delete_thread,
+            },
+        }
+    }
+
+    fn view_of(&self, id: &str, actor: Actor<'_>) -> Option<ThreadView> {
+        self.valid_thread(id).map(|t| self.view(id, t, actor))
+    }
+
     /// `create_thread` para `relative` (já validado no escopo pelo chamador; o `.typ` precisa
-    /// estar aberto no editor).
+    /// estar aberto no editor). O estado CRDT com a âncora nova e o `review.json` são gravados
+    /// antes de responder (FR-023, research R3).
     pub fn create_thread(
         &mut self,
         actor: Actor<'_>,
@@ -415,8 +544,48 @@ impl ProjectReview {
         to: u32,
         body: &str,
     ) -> Result<ThreadView, &'static str> {
-        let _ = (actor, relative, from, to, body);
-        todo!("T027")
+        let author = actor.name.ok_or("no_display_name")?;
+        self.writable()?;
+        if from == to {
+            return Err("empty_selection");
+        }
+        let state = self.docs.get_mut(relative).ok_or("bad_range")?;
+        let anchor = state.doc.anchor(from, to)?;
+        let body = check_body(body)?;
+        let quote: String = slice_utf16(&state.doc.text(), from, to)
+            .chars()
+            .take(file::MAX_QUOTE_CHARS)
+            .collect();
+        state.dirty = true;
+        self.save_doc(relative).map_err(|e| {
+            eprintln!("prelo: estado das âncoras de {relative} não gravado: {e}");
+            "write_failed"
+        })?;
+
+        let message = self.new_message(actor, author, body);
+        let id = file::new_id();
+        let thread = file::Thread {
+            file: relative.to_owned(),
+            anchor,
+            quote,
+            status: Status::Open,
+            opened_by: author.to_owned(),
+            opened_at: message.at.clone(),
+            status_by: None,
+            status_at: None,
+            messages: vec![message],
+            extra: serde_json::Map::new(),
+            anchor_extra: serde_json::Map::new(),
+        };
+        self.loaded
+            .file
+            .threads
+            .insert(id.clone(), Entry::Valid(Box::new(thread)));
+        if let Err(e) = self.persist() {
+            self.loaded.file.threads.remove(&id);
+            return Err(e);
+        }
+        Ok(self.view_of(&id, actor).expect("conversa recém-criada"))
     }
 
     /// `reply`: responder não muda o estado da conversa (FR-003).
@@ -426,21 +595,66 @@ impl ProjectReview {
         thread_id: &str,
         body: &str,
     ) -> Result<ThreadView, &'static str> {
-        let _ = (actor, thread_id, body);
-        todo!("T027")
+        let author = actor.name.ok_or("no_display_name")?;
+        self.writable()?;
+        self.valid_thread(thread_id).ok_or("not_found")?;
+        let body = check_body(body)?;
+        let message = self.new_message(actor, author, body);
+        let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) else {
+            return Err("not_found");
+        };
+        if thread.messages.len() >= file::MAX_MESSAGES {
+            return Err("body_too_long");
+        }
+        thread.messages.push(message);
+        if let Err(e) = self.persist() {
+            if let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) {
+                thread.messages.pop();
+            }
+            return Err(e);
+        }
+        Ok(self.view_of(thread_id, actor).expect("conversa existe"))
     }
 
     /// `list_threads`: abertas em ordem do documento; resolvidas da mais recente para a mais
     /// antiga.
     pub fn list_threads(&self, actor: Actor<'_>, status: Status) -> Vec<ThreadView> {
-        let _ = (actor, status);
-        todo!("T027")
+        let mut views: Vec<ThreadView> = self
+            .loaded
+            .file
+            .valid_threads()
+            .filter(|(_, t)| t.status == status)
+            .map(|(id, t)| self.view(id, t, actor))
+            .collect();
+        match status {
+            Status::Open => views.sort_by(|a, b| {
+                let key = |v: &ThreadView| {
+                    (
+                        v.path.clone(),
+                        v.range.map_or(u32::MAX, |r| r.from),
+                        v.opened_at.clone(),
+                    )
+                };
+                key(a).cmp(&key(b))
+            }),
+            Status::Resolved => views.sort_by(|a, b| {
+                let key = |v: &ThreadView| v.status_at.clone().unwrap_or(v.opened_at.clone());
+                key(b).cmp(&key(a))
+            }),
+        }
+        views
     }
 
     /// Autores em `review.json` ∪ dono ∪ nome local, sem repetição, em ordem alfabética.
     pub fn known_names(&self, actor: Actor<'_>) -> Vec<String> {
-        let _ = actor;
-        todo!("T027")
+        let mut names = std::collections::BTreeSet::new();
+        for (_, thread) in self.loaded.file.valid_threads() {
+            names.insert(thread.opened_by.clone());
+            names.extend(thread.messages.iter().map(|m| m.author.clone()));
+        }
+        names.extend(actor.owner.map(str::to_owned));
+        names.extend(actor.name.map(str::to_owned));
+        names.into_iter().collect()
     }
 }
 

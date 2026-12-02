@@ -859,6 +859,86 @@ impl AppState {
         }
     }
 
+    /// Roda `f` sobre a revisão do projeto aberto com a pessoa local como autora: o nome vem
+    /// das preferências e o dono do `project.json`, nunca da interface (FR-020).
+    fn with_review<T>(
+        &self,
+        f: impl FnOnce(&mut crate::review::ProjectReview, crate::review::Actor<'_>) -> T,
+    ) -> Result<T, String> {
+        let name = self.display_name();
+        let mut guard = self.lock();
+        let project = guard.as_mut().ok_or(NO_PROJECT)?;
+        let owner = project.record.record.owner().map(str::to_owned);
+        let actor = crate::review::Actor {
+            name: name.as_deref(),
+            owner: owner.as_deref(),
+        };
+        Ok(f(&mut project.review, actor))
+    }
+
+    /// Caminho de um `.typ` para comentar: fora da raiz (absoluto, `..` ou link) →
+    /// `out_of_scope` (contracts/ipc.md da 004).
+    fn review_path(&self, requested: &str) -> Result<String, String> {
+        let escapes =
+            is_absolute(requested) || requested.split(['/', '\\']).any(|part| part == "..");
+        if escapes {
+            return Err("out_of_scope".into());
+        }
+        let guard = self.lock();
+        let project = guard.as_ref().ok_or(NO_PROJECT)?;
+        match validate_path(&project.scope, requested) {
+            Ok(path) => Ok(path.relative),
+            Err(OUTSIDE) => Err("out_of_scope".into()),
+            Err(code) => Err(code.into()),
+        }
+    }
+
+    /// `create_thread`: cria a conversa e avisa a interface (`ReviewUpdate` `changed`).
+    pub fn create_thread(
+        &self,
+        path: &str,
+        from: u32,
+        to: u32,
+        body: &str,
+    ) -> Result<crate::review::ThreadView, String> {
+        let relative = self.review_path(path)?;
+        self.with_review(|review, actor| {
+            let view = review.create_thread(actor, &relative, from, to, body)?;
+            Ok((view, review.update("changed")))
+        })?
+        .map(|(view, update)| {
+            self.review.emit(&update);
+            view
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
+    /// `reply`: acrescenta uma mensagem; o estado da conversa não muda.
+    pub fn reply(&self, thread_id: &str, body: &str) -> Result<crate::review::ThreadView, String> {
+        self.with_review(|review, actor| {
+            let view = review.reply(actor, thread_id, body)?;
+            Ok((view, review.update("changed")))
+        })?
+        .map(|(view, update)| {
+            self.review.emit(&update);
+            view
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
+    /// `list_threads` da aba pedida.
+    pub fn list_threads(
+        &self,
+        status: crate::review::file::Status,
+    ) -> Result<Vec<crate::review::ThreadView>, String> {
+        self.with_review(|review, actor| review.list_threads(actor, status))
+    }
+
+    /// `known_names`: nomes que a caixa de menção sugere.
+    pub fn known_names(&self) -> Result<Vec<String>, String> {
+        self.with_review(|review, actor| review.known_names(actor))
+    }
+
     /// Assina a revisão: `sink` recebe cada `ReviewUpdate` (contracts/ipc.md da 004).
     pub fn subscribe_review(
         &self,
@@ -1620,6 +1700,83 @@ pub fn subscribe_review(
         let _ = channel.send(update.clone());
     });
     Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateThreadArgs {
+    path: String,
+    from: u32,
+    to: u32,
+    body: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReplyArgs {
+    thread_id: String,
+    body: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListThreadsArgs {
+    status: TabArg,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum TabArg {
+    Open,
+    Resolved,
+}
+
+/// Abre uma conversa no trecho `[from, to)` de um `.typ` aberto (004, FR-001).
+#[tauri::command(async)]
+pub fn create_thread(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let CreateThreadArgs {
+        path,
+        from,
+        to,
+        body,
+    } = args(&request)?;
+    state.create_thread(&path, from, to, &body)
+}
+
+/// Responde numa conversa (004, FR-003).
+#[tauri::command(async)]
+pub fn reply(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let ReplyArgs { thread_id, body } = args(&request)?;
+    state.reply(&thread_id, &body)
+}
+
+/// Conversas abertas ou resolvidas (004, FR-010/FR-016).
+#[tauri::command(async)]
+pub fn list_threads(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<Vec<crate::review::ThreadView>, String> {
+    let ListThreadsArgs { status } = args(&request)?;
+    state.list_threads(match status {
+        TabArg::Open => crate::review::file::Status::Open,
+        TabArg::Resolved => crate::review::file::Status::Resolved,
+    })
+}
+
+/// Nomes conhecidos para a menção (004, FR-004).
+#[tauri::command(async)]
+pub fn known_names(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<Vec<String>, String> {
+    no_args(&request)?;
+    state.known_names()
 }
 
 #[tauri::command(async)]
