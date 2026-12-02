@@ -36,6 +36,10 @@ pub struct ProjectRecord {
     compiler_extra: Map<String, Value>,
 }
 
+/// Nome de dono recusado por [`ProjectRecord::set_owner`] (vazio, longo ou com controle).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InvalidOwner;
+
 /// Por que o registro foi considerado inválido. Toda variante vira o aviso `project_json_invalid`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InvalidReason {
@@ -178,14 +182,25 @@ impl ProjectRecord {
 
     /// Nome do dono (`owner.name`, FR-027). Ausente ou inválido → `None`.
     pub fn owner(&self) -> Option<&str> {
-        let _ = &self.extra;
-        todo!("T016")
+        self.extra
+            .get("owner")?
+            .get("name")?
+            .as_str()
+            .filter(|name| crate::review::file::is_name(name))
     }
 
     /// Registra o dono, preservando outros campos de `owner`. Nome inválido → `Err`.
-    pub fn set_owner(&mut self, name: &str) -> Result<(), ()> {
-        let _ = name;
-        todo!("T016")
+    pub fn set_owner(&mut self, name: &str) -> Result<(), InvalidOwner> {
+        if !crate::review::file::is_name(name) {
+            return Err(InvalidOwner);
+        }
+        let mut owner = match self.extra.remove("owner") {
+            Some(Value::Object(map)) => map,
+            _ => Map::new(),
+        };
+        owner.insert("name".into(), Value::String(name.to_owned()));
+        self.extra.insert("owner".into(), Value::Object(owner));
+        Ok(())
     }
 
     /// Só `choose_main_file` chama isto. Recusa caminho absoluto, com `..`, vazio ou com `\0`.

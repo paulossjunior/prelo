@@ -35,19 +35,68 @@ impl Settings {
 
 /// `<config>/Prelo/settings.json`, se o sistema tem pasta de configuração.
 pub fn settings_path() -> Option<PathBuf> {
-    todo!("T016")
+    dirs::config_dir().map(|dir| dir.join("Prelo").join("settings.json"))
+}
+
+/// Nome aparado e válido (1–100 caracteres, sem controle), ou `None`.
+pub fn clean_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    super::file::is_name(name).then(|| name.to_owned())
 }
 
 /// Lê as preferências. Nunca falha.
 pub fn load(path: &Path) -> Settings {
-    let _ = path;
-    todo!("T016")
+    let Some(Value::Object(mut map)) =
+        read_limited(path).and_then(|b| serde_json::from_slice(&b).ok())
+    else {
+        return Settings::default();
+    };
+    let display_name = match map.remove("displayName") {
+        Some(Value::String(name)) => clean_name(&name).filter(|clean| *clean == name),
+        _ => None,
+    };
+    Settings {
+        display_name,
+        extra: map,
+    }
+}
+
+/// Bytes do arquivo, se é um arquivo comum de até [`MAX_SETTINGS_BYTES`].
+fn read_limited(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let meta = std::fs::symlink_metadata(path).ok()?;
+    if !meta.file_type().is_file() || meta.len() > MAX_SETTINGS_BYTES {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .ok()?
+        .take(MAX_SETTINGS_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    (bytes.len() as u64 <= MAX_SETTINGS_BYTES).then_some(bytes)
 }
 
 /// Grava o nome (sem espaços nas pontas) preservando o resto do arquivo.
 pub fn set_display_name(path: &Path, name: &str) -> Result<Settings, IdentityError> {
-    let _ = (path, name);
-    todo!("T016")
+    use std::io::Write;
+
+    let name = clean_name(name).ok_or(IdentityError::InvalidName)?;
+    let mut settings = load(path);
+    settings.display_name = Some(name.clone());
+
+    let mut map = settings.extra.clone();
+    map.insert("displayName".into(), Value::String(name));
+    let mut bytes = serde_json::to_vec_pretty(&Value::Object(map)).expect("JSON");
+    bytes.push(b'\n');
+
+    let dir = path.parent().expect("caminho com pasta");
+    std::fs::create_dir_all(dir).map_err(IdentityError::Io)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(IdentityError::Io)?;
+    tmp.write_all(&bytes).map_err(IdentityError::Io)?;
+    tmp.as_file().sync_all().map_err(IdentityError::Io)?;
+    tmp.persist(path).map_err(|e| IdentityError::Io(e.error))?;
+    Ok(settings)
 }
 
 #[cfg(test)]
