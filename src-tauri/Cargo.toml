@@ -45,6 +45,13 @@ tempfile = "3.27"
 notify = "8"
 dirs = "6"
 tauri-plugin-dialog = "2"
+# Comentários (004). yrs (MIT): documento CRDT por .typ aberto, âncoras por posição relativa
+# (StickyIndex) que seguem a edição (Princípio V, research R1–R3). similar (Apache-2.0): diff
+# disco ↔ documento ao reabrir ou aceitar mudança externa (research R4). Versões exatas.
+yrs = "=0.28.2"
+similar = "=3.2.1"
+# Âncoras em base64 no review.json (data-model.md); já vinha na árvore, MIT OR Apache-2.0.
+base64 = "0.22"
 
 # Regra de escopo de arquivo (fs/scope.rs, research R11): abertura com O_NONBLOCK/O_NOFOLLOW e
 # caminho real do descritor (F_GETPATH no macOS; GetFinalPathNameByHandleW no Windows).
