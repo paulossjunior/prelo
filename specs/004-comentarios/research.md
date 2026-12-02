@@ -112,6 +112,14 @@ de um teste de viabilidade antes das tarefas que dependem deles (ver tasks.md).
 - **Spike**: confirmar que `image` com PDF e parâmetro `page` funciona no typst 0.15.1 com
   fidelidade vetorial. **Fallback**: SVG da página (`typst-svg`, já usado na prévia) como
   imagem; perde texto selecionável no PDF de comentários, aceitável para leitura.
+- **Resultado do spike (T001, 2026-12-02)**: funciona. Em `src-tauri/tests/spike_pdf_image.rs`,
+  um PDF de três páginas exportado em memória entra com `image(read("doc.pdf", encoding:
+  none), format: "pdf", page: 2)`: o item no quadro é `ImageKind::Pdf` (vetorial, sem
+  rasterizar), com o tamanho da página 2 (300 × 400 pt); a grade com a coluna de 6 cm compila
+  e exporta para PDF; nota com `#import` e `<script>` passada como `str` sai literal. O
+  fallback SVG não é necessário. Para T060: no spike o PDF foi gravado numa pasta temporária
+  fora do projeto; a implementação deve servir os bytes por um arquivo virtual do World, sem
+  gravar nada.
 - **Colisão de notas**: notas empilham em ordem de y; se não couberem na coluna da página,
   continuam numa página de continuação com referência numerada.
 - **Alternativas**: injetar notas de margem no fonte (`place` no trecho) — descartado: muda o
