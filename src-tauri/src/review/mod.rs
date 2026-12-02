@@ -3,4 +3,5 @@
 //! sustenta as âncoras em `.prelo/crdt/<id>.yjs`.
 
 pub mod crdt;
+pub mod file;
 pub mod reconcile;
