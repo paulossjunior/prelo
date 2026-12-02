@@ -106,11 +106,11 @@ describe("caixa de mensagem", () => {
     expect(handle.value()).toBe("");
   });
 
-  it("Mod-Enter envia", async () => {
+  it("Ctrl+Enter (ou ⌘+Enter no macOS) envia", async () => {
     const { handle, submit } = mount();
     type(handle, "Fonte?");
     handle.view.contentDOM.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, metaKey: true, bubbles: true }),
+      new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true }),
     );
     await handle.submitting();
     expect(submit).toHaveBeenCalledWith("Fonte?");
