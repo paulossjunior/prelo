@@ -794,6 +794,15 @@ impl AppState {
         rx
     }
 
+    /// Assina a revisão: `sink` recebe cada `ReviewUpdate` (contracts/ipc.md da 004).
+    pub fn subscribe_review(
+        &self,
+        sink: impl Fn(&crate::review::ReviewUpdate) + Send + Sync + 'static,
+    ) {
+        let _ = sink;
+        todo!("T017")
+    }
+
     /// Assina a prévia: `sink` recebe cada `PreviewUpdate`, e logo a prévia atual, se houver.
     pub fn subscribe_preview(&self, sink: impl Fn(&PreviewUpdate) + Send + Sync + 'static) {
         self.preview.subscribe(Arc::new(sink));
