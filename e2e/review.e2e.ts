@@ -1,6 +1,7 @@
-// T032 (004, US1): no app de verdade, com a fixture `artigo-basico`, selecionar um trecho,
-// comentar (o nome é pedido antes do primeiro comentário), responder com menção, editar antes
-// do trecho e conferir que a marca continua sobre o mesmo texto. O build de teste grava o nome
+// T032/T037 (004, US1 e US2): no app de verdade, com a fixture `artigo-basico`, selecionar um
+// trecho, comentar (o nome é pedido antes do primeiro comentário), responder com menção, editar
+// antes do trecho e conferir que a marca continua sobre o mesmo texto; depois resolver (a marca
+// some e a conversa vai para "Resolvidos") e reabrir (a marca volta). O build de teste grava o nome
 // numa pasta temporária, não nas preferências reais (src-tauri/src/self_test.rs).
 import { $, $$, browser, expect } from "@wdio/globals";
 
@@ -60,8 +61,10 @@ describe("comentários (004, US1)", () => {
     await $(".review-card .review-reply-open").click();
     await typeInto(".review-card .review-composer .cm-content", "@An");
     const option = $(".cm-tooltip-autocomplete").$("li*=@Ana");
-    await option.waitForDisplayed({ timeout: 5_000 });
-    await option.click();
+    await option.waitForExist({ timeout: 5_000 });
+    // A primeira sugestão já vem selecionada; Enter escolhe, como no teclado.
+    await expect(option).toHaveAttribute("aria-selected", "true");
+    await browser.keys("Enter");
     await browser.keys(" confere?");
     await $(".review-card .review-composer-send").click();
 
@@ -80,5 +83,30 @@ describe("comentários (004, US1)", () => {
     await browser.waitUntil(async () => (await markText()) === QUOTE, { timeout: 5_000 });
     await browser.pause(1_500);
     expect(await markText()).toBe(QUOTE);
+  });
+
+  it("resolver: a marca some e a conversa vai para Resolvidos, com quem resolveu", async () => {
+    await $(".review-card .review-resolve").click();
+    await browser.waitUntil(async () => (await $$(".ws-editor .cm-review-mark")).length === 0, {
+      timeout: 10_000,
+      timeoutMsg: "a marca continuou no editor depois de resolver",
+    });
+    await browser.waitUntil(async () => (await $$(".review-card")).length === 0, { timeout: 10_000 });
+    await $("button.review-tab*=Resolvidos").click();
+    await $(".review-card .review-status").waitForDisplayed({ timeout: 10_000 });
+    await expect($(".review-card .review-status")).toHaveText(expect.stringContaining("Resolvida por Ana"));
+    await expect($("button.review-tab*=Resolvidos").$(".review-count")).toHaveText("1");
+  });
+
+  it("reabrir: volta às abertas e a marca reaparece no mesmo trecho", async () => {
+    await $(".review-card .review-reopen").click();
+    await browser.waitUntil(async () => (await $$(".review-card")).length === 0, { timeout: 10_000 });
+    await $("button.review-tab*=Abertos").click();
+    await $(".review-card").waitForDisplayed({ timeout: 10_000 });
+    await expect($$(".review-card .review-message")).toBeElementsArrayOfSize(2);
+    await browser.waitUntil(async () => (await markText()) === QUOTE, {
+      timeout: 10_000,
+      timeoutMsg: "a marca não voltou ao trecho depois de reabrir",
+    });
   });
 });

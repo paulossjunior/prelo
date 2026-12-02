@@ -5,11 +5,11 @@
 // Todo texto vindo de `review.json` (trecho, autor, mensagem) entra como `textContent`; nada é
 // interpretado como HTML (FR-014). Menção gravada (`@{nome}` com o nome em `mentions`) aparece
 // destacada como `@nome`.
-import { toIpcError, type Ipc, type Thread, type ThreadMessage } from "../ipc";
+import { toIpcError, type Ipc, type Thread, type ThreadMessage, type ThreadStatus } from "../ipc";
 import { mountComposer, type ComposerHandle } from "./composer";
 
 export interface ReviewPanelOptions {
-  ipc: Pick<Ipc, "listThreads" | "reply" | "knownNames">;
+  ipc: Pick<Ipc, "listThreads" | "reply" | "knownNames" | "setThreadStatus">;
   /** Clique no cartão: abrir o arquivo e selecionar o trecho (FR-012). */
   onOpenThread: (thread: Thread) => void;
 }
@@ -22,6 +22,8 @@ export interface ReviewPanelHandle {
   highlight(threadId: string | null): void;
   /** Esvazia a lista sem chamar o núcleo (troca de projeto). */
   clear(): void;
+  /** Contagens das abas, vindas de `ReviewUpdate` (`open`, `resolved`). */
+  setCounts(open: number, resolved: number): void;
   destroy(): void;
 }
 
@@ -65,16 +67,31 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
   const tabs = doc.createElement("div");
   tabs.setAttribute("role", "tablist");
   tabs.className = "review-tabs";
-  const openTab = doc.createElement("button");
-  openTab.type = "button";
-  openTab.className = "review-tab";
-  openTab.setAttribute("role", "tab");
-  openTab.setAttribute("aria-selected", "true");
-  const openLabel = doc.createTextNode("Abertos ");
-  const openCount = doc.createElement("span");
-  openCount.className = "review-count";
-  openTab.append(openLabel, openCount);
-  tabs.append(openTab);
+  function makeTab(label: string, status: ThreadStatus) {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.className = "review-tab";
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-selected", String(status === "open"));
+    const count = doc.createElement("span");
+    count.className = "review-count";
+    count.textContent = "0";
+    button.append(doc.createTextNode(`${label} `), count);
+    button.addEventListener("click", () => {
+      if (current === status) return;
+      current = status;
+      openTab.button.setAttribute("aria-selected", String(status === "open"));
+      resolvedTab.button.setAttribute("aria-selected", String(status === "resolved"));
+      list.replaceChildren();
+      clearComposers();
+      void refresh();
+    });
+    tabs.append(button);
+    return { button, count };
+  }
+  let current: ThreadStatus = "open";
+  const openTab = makeTab("Abertos", "open");
+  const resolvedTab = makeTab("Resolvidos", "resolved");
 
   const alert = doc.createElement("p");
   alert.className = "ws-field-error";
@@ -82,8 +99,11 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
   alert.hidden = true;
   const empty = doc.createElement("p");
   empty.className = "review-empty";
-  empty.textContent = "Nenhuma conversa aberta. Selecione um trecho e escolha “Comentar”.";
   empty.hidden = true;
+  const EMPTY: Record<ThreadStatus, string> = {
+    open: "Nenhuma conversa aberta. Selecione um trecho e escolha “Comentar”.",
+    resolved: "Nenhuma conversa resolvida.",
+  };
   const list = doc.createElement("ol");
   list.className = "review-list";
   list.setAttribute("role", "tabpanel");
@@ -122,6 +142,19 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
       li.append(detached);
     }
 
+    if (thread.status === "resolved" && thread.statusBy) {
+      const status = doc.createElement("p");
+      status.className = "review-status";
+      status.append(`Resolvida por ${thread.statusBy}`);
+      if (thread.statusAt) {
+        const time = doc.createElement("time");
+        time.dateTime = thread.statusAt;
+        time.textContent = formatTime(thread.statusAt);
+        status.append(" em ", time);
+      }
+      li.append(status);
+    }
+
     const messages = doc.createElement("ol");
     messages.className = "review-messages";
     for (const m of thread.messages) {
@@ -156,7 +189,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     replyButton.className = "review-reply-open btn sm";
     replyButton.textContent = "Responder";
     replyButton.addEventListener("click", () => {
-      replyButton.hidden = true;
+      actions.hidden = true;
       const composer = mountComposer(slot, {
         label: `Resposta à conversa sobre “${thread.quote.slice(0, 60)}”`,
         placeholder: "Responder… use @ para mencionar",
@@ -170,14 +203,35 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
       composers.push(composer);
       composer.focus();
     });
-    slot.append(replyButton);
+    // Comentário é resolvido, não aceito: não há "Aceitar" nem "Rejeitar" (D-03, FR-016).
+    const next: ThreadStatus = thread.status === "open" ? "resolved" : "open";
+    const statusButton = doc.createElement("button");
+    statusButton.type = "button";
+    statusButton.className = `${next === "resolved" ? "review-resolve" : "review-reopen"} btn sm`;
+    statusButton.textContent = next === "resolved" ? "Resolver" : "Reabrir";
+    statusButton.addEventListener("click", async () => {
+      statusButton.disabled = true;
+      try {
+        await opts.ipc.setThreadStatus(thread.id, next);
+        await refresh();
+      } catch (err) {
+        alert.textContent = toIpcError(err).message;
+        alert.hidden = false;
+        statusButton.disabled = false;
+      }
+    });
+    const actions = doc.createElement("div");
+    actions.className = "review-actions";
+    actions.append(replyButton, statusButton);
+    slot.append(actions);
     li.append(slot);
     return li;
   }
 
   function render(threads: Thread[]) {
     clearComposers();
-    openCount.textContent = String(threads.length);
+    (current === "open" ? openTab : resolvedTab).count.textContent = String(threads.length);
+    empty.textContent = EMPTY[current];
     empty.hidden = threads.length > 0;
     list.replaceChildren(...threads.map(card));
   }
@@ -185,7 +239,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
   async function refresh(): Promise<void> {
     const mine = ++generation;
     try {
-      const threads = await opts.ipc.listThreads("open");
+      const threads = await opts.ipc.listThreads(current);
       if (mine !== generation) return;
       alert.hidden = true;
       render(threads);
@@ -209,8 +263,13 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     element,
     refresh,
     highlight,
+    setCounts(open, resolved) {
+      openTab.count.textContent = String(open);
+      resolvedTab.count.textContent = String(resolved);
+    },
     clear() {
       generation++;
+      resolvedTab.count.textContent = "0";
       active = null;
       alert.hidden = true;
       render([]);

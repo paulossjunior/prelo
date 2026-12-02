@@ -926,6 +926,23 @@ impl AppState {
         .map_err(|e: &str| e.to_owned())
     }
 
+    /// `set_thread_status`: resolver ou reabrir; avisa a interface (`changed`).
+    pub fn set_thread_status(
+        &self,
+        thread_id: &str,
+        status: crate::review::file::Status,
+    ) -> Result<crate::review::ThreadView, String> {
+        self.with_review(|review, actor| {
+            let view = review.set_thread_status(actor, thread_id, status)?;
+            Ok((view, review.update("changed")))
+        })?
+        .map(|(view, update)| {
+            self.review.emit(&update);
+            view
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
     /// `list_threads` da aba pedida.
     pub fn list_threads(
         &self,
@@ -1756,6 +1773,32 @@ pub fn reply(
     state.reply(&thread_id, &body)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct StatusArgs {
+    thread_id: String,
+    status: TabArg,
+}
+
+impl From<TabArg> for crate::review::file::Status {
+    fn from(tab: TabArg) -> Self {
+        match tab {
+            TabArg::Open => Self::Open,
+            TabArg::Resolved => Self::Resolved,
+        }
+    }
+}
+
+/// Resolve ou reabre uma conversa (004, FR-015). Não há "aceitar" nem "rejeitar" (D-03).
+#[tauri::command(async)]
+pub fn set_thread_status(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let StatusArgs { thread_id, status } = args(&request)?;
+    state.set_thread_status(&thread_id, status.into())
+}
+
 /// Conversas abertas ou resolvidas (004, FR-010/FR-016).
 #[tauri::command(async)]
 pub fn list_threads(
@@ -1763,10 +1806,7 @@ pub fn list_threads(
     request: Request<'_>,
 ) -> Result<Vec<crate::review::ThreadView>, String> {
     let ListThreadsArgs { status } = args(&request)?;
-    state.list_threads(match status {
-        TabArg::Open => crate::review::file::Status::Open,
-        TabArg::Resolved => crate::review::file::Status::Resolved,
-    })
+    state.list_threads(status.into())
 }
 
 /// Nomes conhecidos para a menção (004, FR-004).

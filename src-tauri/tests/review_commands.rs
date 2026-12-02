@@ -242,3 +242,71 @@ fn path_outside_the_project_is_out_of_scope() {
         );
     }
 }
+
+#[test]
+fn set_thread_status_resolves_and_reopens() {
+    let h = harness(Some("Bruno"));
+    let (tx, rx) = mpsc::channel();
+    h.app.state::<AppState>().subscribe_review(move |u| {
+        let _ = tx.send(u.clone());
+    });
+    h.invoke("open_file", json!({ "path": "main.typ" }))
+        .unwrap();
+    let _ = rx.try_iter().count();
+    let (from, to) = range_of(&h.root, "retrabalho");
+    let id = h
+        .invoke(
+            "create_thread",
+            json!({ "path": "main.typ", "from": from, "to": to, "body": "Fonte?" }),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _ = rx.try_iter().count();
+
+    let resolved = h
+        .invoke(
+            "set_thread_status",
+            json!({ "threadId": id, "status": "resolved" }),
+        )
+        .unwrap();
+    assert_eq!(resolved["status"], "resolved");
+    assert_eq!(resolved["statusBy"], "Bruno");
+    let update = rx
+        .try_iter()
+        .last()
+        .expect("ReviewUpdate depois de resolver");
+    assert_eq!(update.reason, "changed");
+    assert!(update.ranges.iter().all(|r| r.thread_id != id));
+    assert_eq!(h.review_json()["threads"][&id]["status"], "resolved");
+
+    let reopened = h
+        .invoke(
+            "set_thread_status",
+            json!({ "threadId": id, "status": "open" }),
+        )
+        .unwrap();
+    assert_eq!(reopened["status"], "open");
+    assert_eq!(reopened["range"], json!({ "from": from, "to": to }));
+
+    for body in [
+        json!({ "threadId": id, "status": "talvez" }),
+        json!({ "threadId": id }),
+        json!({ "threadId": id, "status": "open", "author": "Ana" }),
+        json!({ "threadId": id, "status": "accepted" }),
+    ] {
+        assert_eq!(
+            h.invoke("set_thread_status", body.clone()),
+            Err(json!("invalid_arguments")),
+            "{body}"
+        );
+    }
+    assert_eq!(
+        h.invoke(
+            "set_thread_status",
+            json!({ "threadId": "0".repeat(32), "status": "open" })
+        ),
+        Err(json!("not_found"))
+    );
+}

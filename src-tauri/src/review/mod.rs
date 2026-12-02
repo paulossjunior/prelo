@@ -616,6 +616,38 @@ impl ProjectReview {
         Ok(self.view_of(thread_id, actor).expect("conversa existe"))
     }
 
+    /// `set_thread_status`: resolver ou reabrir, com quem e quando (FR-015).
+    /// Mesmo estado: nada muda nem é gravado. Responder não passa por aqui (FR-003).
+    pub fn set_thread_status(
+        &mut self,
+        actor: Actor<'_>,
+        thread_id: &str,
+        status: Status,
+    ) -> Result<ThreadView, &'static str> {
+        let author = actor.name.ok_or("no_display_name")?;
+        self.writable()?;
+        let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) else {
+            return Err("not_found");
+        };
+        if thread.status != status {
+            let before = (
+                thread.status,
+                thread.status_by.clone(),
+                thread.status_at.clone(),
+            );
+            thread.status = status;
+            thread.status_by = Some(author.to_owned());
+            thread.status_at = Some(file::now_rfc3339());
+            if let Err(e) = self.persist() {
+                if let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) {
+                    (thread.status, thread.status_by, thread.status_at) = before;
+                }
+                return Err(e);
+            }
+        }
+        Ok(self.view_of(thread_id, actor).expect("conversa existe"))
+    }
+
     /// `list_threads`: abertas em ordem do documento; resolvidas da mais recente para a mais
     /// antiga.
     pub fn list_threads(&self, actor: Actor<'_>, status: Status) -> Vec<ThreadView> {
@@ -990,5 +1022,130 @@ mod tests {
         assert!(view.detached);
         assert_eq!(view.range, None);
         assert_eq!(view.quote, "revisão");
+    }
+
+    // ---- set_thread_status (T033; FR-015, FR-003, D-03) ----
+
+    #[test]
+    fn resolve_records_who_and_when_and_hides_the_mark() {
+        let (dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "Pergunta")
+            .unwrap();
+        let resolved = review
+            .set_thread_status(BRUNO, &thread.id, Status::Resolved)
+            .unwrap();
+        assert_eq!(resolved.status, "resolved");
+        assert_eq!(resolved.status_by.as_deref(), Some("Bruno"));
+        let at = resolved.status_at.clone().expect("statusAt");
+        assert!(at.ends_with('Z') && at.len() == 20, "{at}");
+        // O histórico fica inteiro.
+        assert_eq!(resolved.messages.len(), 1);
+
+        let saved = &on_disk(&dir)["threads"][&thread.id];
+        assert_eq!(saved["status"], "resolved");
+        assert_eq!(saved["statusBy"], "Bruno");
+        assert_eq!(saved["statusAt"], at.as_str());
+
+        // Sai das abertas e da marcação; entra em "Resolvidos".
+        assert!(review.list_threads(ANA, Status::Open).is_empty());
+        assert_eq!(review.list_threads(ANA, Status::Resolved).len(), 1);
+        let update = review.update("changed");
+        assert!(update.ranges.iter().all(|r| r.thread_id != thread.id));
+        assert_eq!((update.open, update.resolved), (0, 1));
+    }
+
+    #[test]
+    fn reply_to_resolved_keeps_it_resolved() {
+        let (_dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "Pergunta")
+            .unwrap();
+        review
+            .set_thread_status(ANA, &thread.id, Status::Resolved)
+            .unwrap();
+        let replied = review.reply(BRUNO, &thread.id, "Ainda vale?").unwrap();
+        assert_eq!(replied.status, "resolved");
+        assert_eq!(replied.status_by.as_deref(), Some("Ana"));
+        assert_eq!(replied.messages.len(), 2);
+    }
+
+    #[test]
+    fn reopen_brings_back_the_mark_on_the_same_range() {
+        let (dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "Pergunta")
+            .unwrap();
+        review
+            .set_thread_status(ANA, &thread.id, Status::Resolved)
+            .unwrap();
+        let reopened = review
+            .set_thread_status(BRUNO, &thread.id, Status::Open)
+            .unwrap();
+        assert_eq!(reopened.status, "open");
+        assert_eq!(reopened.status_by.as_deref(), Some("Bruno"));
+        assert_eq!(reopened.range, Some(Span { from, to }));
+        assert_eq!(on_disk(&dir)["threads"][&thread.id]["status"], "open");
+        let update = review.update("changed");
+        assert!(update.ranges.iter().any(|r| r.thread_id == thread.id));
+    }
+
+    #[test]
+    fn same_status_changes_nothing() {
+        let (dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "Pergunta")
+            .unwrap();
+        let resolved = review
+            .set_thread_status(ANA, &thread.id, Status::Resolved)
+            .unwrap();
+        let before = on_disk(&dir);
+        let again = review
+            .set_thread_status(BRUNO, &thread.id, Status::Resolved)
+            .unwrap();
+        assert_eq!(again.status_by, resolved.status_by);
+        assert_eq!(again.status_at, resolved.status_at);
+        assert_eq!(on_disk(&dir), before);
+    }
+
+    #[test]
+    fn set_thread_status_errors() {
+        let (_dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "Pergunta")
+            .unwrap();
+        assert_eq!(
+            review
+                .set_thread_status(ANA, &"0".repeat(32), Status::Resolved)
+                .err(),
+            Some("not_found")
+        );
+        assert_eq!(
+            review
+                .set_thread_status(NOBODY, &thread.id, Status::Resolved)
+                .err(),
+            Some("no_display_name")
+        );
+
+        let dir = TempDir::new().unwrap();
+        fs::create_dir(dir.path().join(".prelo")).unwrap();
+        let newer = json!({ "schema": 2, "threads": {} }).to_string();
+        fs::write(dir.path().join(file::REVIEW_PATH), &newer).unwrap();
+        let mut read_only = ProjectReview::load(&Scope::new(dir.path()).unwrap());
+        assert_eq!(
+            read_only
+                .set_thread_status(ANA, &thread.id, Status::Resolved)
+                .err(),
+            Some("review_read_only")
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join(file::REVIEW_PATH)).unwrap(),
+            newer
+        );
     }
 }

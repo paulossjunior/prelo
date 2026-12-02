@@ -221,6 +221,7 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
       last = update;
       opts.editor()?.setReviewRanges(update.ranges);
       toggleCount.textContent = String(update.open);
+      panel.setCounts(update.open, update.resolved);
       warnings.textContent = update.warnings.map((w) => w.message).join(" · ");
       warnings.hidden = update.warnings.length === 0;
       if (update.reason !== "anchors_moved") void panel.refresh();
