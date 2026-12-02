@@ -617,13 +617,35 @@ impl ProjectReview {
     }
 
     /// `set_thread_status`: resolver ou reabrir, com quem e quando (FR-015).
+    /// Mesmo estado: nada muda nem é gravado. Responder não passa por aqui (FR-003).
     pub fn set_thread_status(
         &mut self,
-        _actor: Actor<'_>,
-        _thread_id: &str,
-        _status: Status,
+        actor: Actor<'_>,
+        thread_id: &str,
+        status: Status,
     ) -> Result<ThreadView, &'static str> {
-        todo!("T035")
+        let author = actor.name.ok_or("no_display_name")?;
+        self.writable()?;
+        let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) else {
+            return Err("not_found");
+        };
+        if thread.status != status {
+            let before = (
+                thread.status,
+                thread.status_by.clone(),
+                thread.status_at.clone(),
+            );
+            thread.status = status;
+            thread.status_by = Some(author.to_owned());
+            thread.status_at = Some(file::now_rfc3339());
+            if let Err(e) = self.persist() {
+                if let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) {
+                    (thread.status, thread.status_by, thread.status_at) = before;
+                }
+                return Err(e);
+            }
+        }
+        Ok(self.view_of(thread_id, actor).expect("conversa existe"))
     }
 
     /// `list_threads`: abertas em ordem do documento; resolvidas da mais recente para a mais
