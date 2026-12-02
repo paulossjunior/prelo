@@ -6,9 +6,12 @@
 //! `similar`) vira deltas aplicados numa transação, e os trechos intactos mantêm os itens. Se o
 //! diff por caracteres passa do limite de tempo, cai para diff por linhas.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use similar::{Algorithm, DiffTag, TextDiff, TextDiffConfig};
 
 use super::crdt::CrdtDoc;
+use crate::fs::save::Change;
 
 /// Limite do diff por caracteres (research.md R4).
 pub const CHAR_DIFF_LIMIT: Duration = Duration::from_millis(200);
@@ -29,8 +32,50 @@ pub fn reconcile(doc: &mut CrdtDoc, disk: &str) -> Granularity {
 
 /// Como [`reconcile`], com o limite do diff por caracteres dado.
 pub fn reconcile_within(doc: &mut CrdtDoc, disk: &str, limit: Duration) -> Granularity {
-    let _ = (doc, disk, limit);
-    todo!("T014")
+    let current = doc.text();
+    if current == disk {
+        return Granularity::Unchanged;
+    }
+    let mut config = TextDiff::configure();
+    config.algorithm(Algorithm::Myers);
+
+    let started = Instant::now();
+    config.deadline(started + limit);
+    let chars = config.diff_chars(current.as_str(), disk);
+    let (diff, granularity) = if started.elapsed() < limit {
+        (chars, Granularity::Chars)
+    } else {
+        // O Myers com prazo vencido devolve um diff correto mas grosseiro; por linhas é rápido
+        // e mantém intactas as linhas que não mudaram.
+        (
+            TextDiffConfig::default().diff_lines(current.as_str(), disk),
+            Granularity::Lines,
+        )
+    };
+
+    // Posição UTF-16 do início de cada pedaço do texto atual (+ o fim).
+    let mut offsets = Vec::with_capacity(diff.old_len() + 1);
+    let mut units = 0usize;
+    for slice in diff.iter_old_slices() {
+        offsets.push(units);
+        units += slice.encode_utf16().count();
+    }
+    offsets.push(units);
+
+    let changes: Vec<Change> = diff
+        .ops()
+        .iter()
+        .map(|op| op.as_tag_tuple())
+        .filter(|(tag, _, _)| *tag != DiffTag::Equal)
+        .map(|(_, old, new)| Change {
+            from: offsets[old.start],
+            to: offsets[old.end],
+            insert: new.filter_map(|i| diff.new_slice(i)).collect(),
+        })
+        .collect();
+    doc.apply(&changes)
+        .expect("diff do texto atual sempre gera intervalos válidos");
+    granularity
 }
 
 #[cfg(test)]
@@ -63,18 +108,27 @@ mod tests {
     fn same_text_changes_nothing() {
         let (mut doc, anchor) = anchored(TEXT, "coração");
         assert_eq!(reconcile(&mut doc, TEXT), Granularity::Unchanged);
-        assert_eq!(quote(&doc, doc.resolve(&anchor).unwrap().unwrap()), "coração");
+        assert_eq!(
+            quote(&doc, doc.resolve(&anchor).unwrap().unwrap()),
+            "coração"
+        );
     }
 
     #[test]
     fn edits_elsewhere_keep_the_anchor() {
         let (mut doc, anchor) = anchored(TEXT, "coração");
         let disk = TEXT
-            .replace("Primeira linha com ação.", "Linha nova 👍 escrita fora do Prelo.")
+            .replace(
+                "Primeira linha com ação.",
+                "Linha nova 👍 escrita fora do Prelo.",
+            )
             .replace("Fim.", "Fim, com mais texto.");
         assert_eq!(reconcile(&mut doc, &disk), Granularity::Chars);
         assert_eq!(doc.text(), disk);
-        assert_eq!(quote(&doc, doc.resolve(&anchor).unwrap().unwrap()), "coração");
+        assert_eq!(
+            quote(&doc, doc.resolve(&anchor).unwrap().unwrap()),
+            "coração"
+        );
     }
 
     #[test]
@@ -108,7 +162,10 @@ mod tests {
         );
         assert_eq!(doc.text(), disk);
         // A linha da âncora ficou intacta.
-        assert_eq!(quote(&doc, doc.resolve(&anchor).unwrap().unwrap()), "coração");
+        assert_eq!(
+            quote(&doc, doc.resolve(&anchor).unwrap().unwrap()),
+            "coração"
+        );
     }
 
     #[test]
