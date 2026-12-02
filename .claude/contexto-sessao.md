@@ -24,6 +24,11 @@ Atualizado em 2026-12-02. Para retomar em outra máquina: `git fetch && git chec
    `feature/004-comentarios`), começando pela T001 (spike de PDF). A **005** (git) vem depois
    da 004, começando pela T001 (spike de push do `gix`).
 
+4. **PR #392** (`fix/npm-audit-tar` → `dev`), aguardando merge do dono: `npm audit` passou a
+   bloquear o verify (cross-spawn crítico; tar alto via license-checker-rseidelsohn). Correção:
+   `npm audit fix` + `overrides: { tar: "8.0.2" }`. Já aplicada também na
+   `005-git-sincronizacao`. Sem ela, push de qualquer branch falha no pre-push.
+
 ## Planejamento da R2 (1.1.0) — completo, só documentos
 
 | Feature | Branch | Docs | Issues |
