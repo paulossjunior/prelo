@@ -82,6 +82,8 @@ export interface OutlineItem {
   line: number;
   page: number;
   yPt: number;
+  /** Conversas abertas na seção (004, FR-013); ausente antes do núcleo da 004 contar. */
+  openComments?: number;
 }
 
 export interface FontLicense {
@@ -132,6 +134,64 @@ export interface PluginApprovalNeeded {
   sha256: string;
 }
 
+// ---------------------------------------------------------------- comentários (004)
+// Contrato: specs/004-comentarios/contracts/ipc.md. O autor de toda ação vem do núcleo.
+
+export interface Identity {
+  displayName: string | null;
+  owner: string | null;
+  isOwner: boolean;
+}
+
+export type ThreadStatus = "open" | "resolved";
+
+export interface ThreadMessage {
+  id: string;
+  author: string;
+  at: string;
+  body: string;
+  mentions: string[];
+  deleted: boolean;
+  can: { delete: boolean };
+}
+
+export interface Thread {
+  id: string;
+  path: string;
+  quote: string;
+  status: ThreadStatus;
+  detached: boolean;
+  /** UTF-16 no texto atual; `null` quando o trecho foi removido. */
+  range: { from: number; to: number } | null;
+  openedBy: string;
+  openedAt: string;
+  statusBy?: string;
+  statusAt?: string;
+  messages: ThreadMessage[];
+  can: { delete: boolean };
+}
+
+export interface ReviewWarning {
+  code: "review_json_invalid" | "review_json_newer" | "review_threads_skipped" | "crdt_state_invalid" | string;
+  message: string;
+  detail?: { count?: number; path?: string } & Record<string, unknown>;
+}
+
+export interface ReviewRange {
+  path: string;
+  threadId: string;
+  from: number;
+  to: number;
+}
+
+export interface ReviewUpdate {
+  reason: "loaded" | "changed" | "anchors_moved";
+  open: number;
+  resolved: number;
+  ranges: ReviewRange[];
+  warnings: ReviewWarning[];
+}
+
 // ---------------------------------------------------------------- erros
 
 export const ERROR_MESSAGES = {
@@ -164,6 +224,16 @@ export const ERROR_MESSAGES = {
   already_exists: "Já existe um arquivo ou pasta com esse nome.",
   not_offered:
     "Esse arquivo não está mais pedido fora do projeto; nada foi copiado.",
+  no_display_name: "Informe seu nome nas preferências antes de comentar.",
+  empty_selection: "Selecione um trecho do texto para comentar.",
+  body_empty: "Escreva a mensagem antes de enviar.",
+  body_too_long: "A mensagem passou do limite de 10.000 caracteres.",
+  out_of_scope: "O trecho fica num arquivo fora da pasta do projeto; o comentário não foi criado.",
+  review_read_only:
+    "Os comentários deste projeto foram gravados por uma versão mais nova do Prelo e estão só para leitura.",
+  forbidden: "Você não tem permissão para essa ação nos comentários.",
+  confirmation_required: "Confirme a exclusão para continuar.",
+  owner_already_set: "O projeto já tem um dono registrado.",
   invalid_name:
     'Nome inválido. Use um nome que não comece com ponto, sem caracteres como \\ : * ? " < > | e sem espaço ou ponto no fim.',
 } as const;
@@ -263,6 +333,23 @@ export interface Ipc {
   onExternalChangeReloaded(handler: (e: ExternalChangeReloaded) => void): Promise<() => void>;
   onCopyIntoProjectOffer(handler: (e: CopyIntoProjectOffer) => void): Promise<() => void>;
   onPluginApprovalNeeded(handler: (e: PluginApprovalNeeded) => void): Promise<() => void>;
+
+  // Comentários (004)
+  getIdentity(): Promise<Identity>;
+  setDisplayName(name: string): Promise<{ displayName: string }>;
+  claimOwnership(): Promise<{ owner: string }>;
+  createThread(path: string, from: number, to: number, body: string): Promise<Thread>;
+  reply(threadId: string, body: string): Promise<Thread>;
+  setThreadStatus(threadId: string, status: ThreadStatus): Promise<Thread>;
+  deleteMessage(threadId: string, messageId: string): Promise<Thread>;
+  /** `confirm` só depois de a pessoa confirmar na tela (Princípio V); `false` não exclui. */
+  deleteThread(threadId: string, confirm: boolean): Promise<Record<string, never>>;
+  deleteResolved(confirm: boolean): Promise<{ deleted: number }>;
+  reanchorThread(threadId: string, path: string, from: number, to: number): Promise<Thread>;
+  listThreads(status: ThreadStatus): Promise<Thread[]>;
+  knownNames(): Promise<string[]>;
+  subscribeReview(onUpdate: (update: ReviewUpdate) => void): Promise<void>;
+  exportPdfWithCommentsDialog(): Promise<{ path: string } | null>;
 }
 
 export function createIpc(transport: Transport): Ipc {
@@ -313,6 +400,24 @@ export function createIpc(transport: Transport): Ipc {
     onExternalChangeReloaded: on<ExternalChangeReloaded>("external_change_reloaded"),
     onCopyIntoProjectOffer: on<CopyIntoProjectOffer>("copy_into_project_offer"),
     onPluginApprovalNeeded: on<PluginApprovalNeeded>("plugin_approval_needed"),
+    getIdentity: () => call("get_identity"),
+    setDisplayName: (name) => call("set_display_name", { name }),
+    claimOwnership: () => call("claim_ownership"),
+    createThread: (path, from, to, body) => call("create_thread", { path, from, to, body }),
+    reply: (threadId, body) => call("reply", { threadId, body }),
+    setThreadStatus: (threadId, status) => call("set_thread_status", { threadId, status }),
+    deleteMessage: (threadId, messageId) => call("delete_message", { threadId, messageId }),
+    deleteThread: (threadId, confirm) => call("delete_thread", { threadId, confirm }),
+    deleteResolved: (confirm) => call("delete_resolved", { confirm }),
+    reanchorThread: (threadId, path, from, to) => call("reanchor_thread", { threadId, path, from, to }),
+    listThreads: (status) => call("list_threads", { status }),
+    knownNames: () => call("known_names"),
+    subscribeReview: async (onUpdate) => {
+      const channel = transport.channel<ReviewUpdate>();
+      channel.onmessage = onUpdate;
+      await call("subscribe_review", { channel });
+    },
+    exportPdfWithCommentsDialog: () => call("export_pdf_with_comments_dialog"),
   };
 }
 
