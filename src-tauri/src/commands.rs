@@ -811,6 +811,13 @@ impl AppState {
         rx
     }
 
+    /// Usa `path` como `settings.json` (testes; em produção, a pasta de configuração do
+    /// sistema).
+    pub fn with_settings_path(self, path: std::path::PathBuf) -> Self {
+        let _ = path;
+        todo!("T019")
+    }
+
     /// Assina a revisão: `sink` recebe cada `ReviewUpdate` (contracts/ipc.md da 004).
     pub fn subscribe_review(
         &self,
