@@ -438,3 +438,13 @@ button.pb-item:hover { background: var(--accent-soft); }
 .prelo-editor .cm-diagnostic-error { border-left-color: var(--err); }
 .prelo-editor .cm-diagnostic-warning { border-left-color: var(--warn); }
 .pv-error-show { margin-left: 8px; }
+
+/* ---- Comentários: marcas no editor (004, T028; FR-010) ---- */
+.prelo-editor .cm-review-mark {
+  background: var(--cmt-bg);
+  border-bottom: 2px solid var(--cmt);
+  cursor: pointer;
+}
+/* Conversas sobrepostas: a interna ganha borda dupla para se distinguir. */
+.prelo-editor .cm-review-mark .cm-review-mark { border-bottom-style: double; border-bottom-width: 3px; }
+.prelo-editor .cm-review-mark-active { outline: 2px solid var(--cmt); outline-offset: 1px; border-radius: 2px; }
