@@ -99,6 +99,16 @@ pub fn set_display_name(path: &Path, name: &str) -> Result<Settings, IdentityErr
     Ok(settings)
 }
 
+/// `claim_ownership` (FR-027): registra a pessoa local como dona do projeto, se ainda não há
+/// dono. Registro lido inválido não é regravado (`write_failed`, nada muda).
+pub fn claim_ownership(
+    _root: &Path,
+    _loaded: &mut crate::project::record::LoadedRecord,
+    _name: Option<&str>,
+) -> Result<String, &'static str> {
+    todo!("T042")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -189,6 +199,94 @@ mod tests {
     fn settings_live_under_prelo_config_dir() {
         if let Some(p) = settings_path() {
             assert!(p.ends_with("Prelo/settings.json") || p.ends_with("Prelo\\settings.json"));
+        }
+    }
+
+    // ---- claim_ownership (T040; FR-027) ----
+
+    mod ownership {
+        use super::*;
+        use crate::project::record;
+
+        const EMBEDDED: &str = "0.15.1";
+
+        fn project(json: Option<&str>) -> TempDir {
+            let dir = TempDir::new().unwrap();
+            if let Some(json) = json {
+                fs::create_dir(dir.path().join(".prelo")).unwrap();
+                fs::write(dir.path().join(".prelo/project.json"), json).unwrap();
+            }
+            dir
+        }
+
+        fn saved(dir: &TempDir) -> Value {
+            serde_json::from_slice(&fs::read(dir.path().join(".prelo/project.json")).unwrap())
+                .unwrap()
+        }
+
+        #[test]
+        fn without_owner_registers_the_local_name() {
+            let dir = project(Some(
+                r#"{"schema":1,"compiler":{"typst":"0.15.1"},"main":"main.typ","x":[1]}"#,
+            ));
+            let mut loaded = record::load(dir.path(), EMBEDDED);
+            assert_eq!(
+                claim_ownership(dir.path(), &mut loaded, Some("Ana")),
+                Ok("Ana".to_owned())
+            );
+            assert_eq!(loaded.record.owner(), Some("Ana"));
+            let json = saved(&dir);
+            assert_eq!(json["owner"]["name"], "Ana");
+            assert_eq!(
+                json["x"],
+                serde_json::json!([1]),
+                "campo desconhecido preservado"
+            );
+        }
+
+        #[test]
+        fn missing_record_is_created_with_the_owner() {
+            let dir = project(None);
+            let mut loaded = record::load(dir.path(), EMBEDDED);
+            claim_ownership(dir.path(), &mut loaded, Some("Ana")).unwrap();
+            assert_eq!(saved(&dir)["owner"]["name"], "Ana");
+        }
+
+        #[test]
+        fn existing_owner_is_kept() {
+            let json = r#"{"schema":1,"compiler":{"typst":"0.15.1"},"owner":{"name":"Ana"}}"#;
+            let dir = project(Some(json));
+            let mut loaded = record::load(dir.path(), EMBEDDED);
+            assert_eq!(
+                claim_ownership(dir.path(), &mut loaded, Some("Bruno")),
+                Err("owner_already_set")
+            );
+            assert_eq!(
+                fs::read_to_string(dir.path().join(".prelo/project.json")).unwrap(),
+                json
+            );
+        }
+
+        #[test]
+        fn without_name_or_with_invalid_record_nothing_is_written() {
+            let dir = project(Some(r#"{"schema":1,"compiler":{"typst":"0.15.1"}}"#));
+            let mut loaded = record::load(dir.path(), EMBEDDED);
+            assert_eq!(
+                claim_ownership(dir.path(), &mut loaded, None),
+                Err("no_display_name")
+            );
+            assert_eq!(loaded.record.owner(), None);
+
+            let broken = project(Some("{ não é json"));
+            let mut loaded = record::load(broken.path(), EMBEDDED);
+            assert_eq!(
+                claim_ownership(broken.path(), &mut loaded, Some("Ana")),
+                Err("write_failed")
+            );
+            assert_eq!(
+                fs::read_to_string(broken.path().join(".prelo/project.json")).unwrap(),
+                "{ não é json"
+            );
         }
     }
 }

@@ -648,6 +648,47 @@ impl ProjectReview {
         Ok(self.view_of(thread_id, actor).expect("conversa existe"))
     }
 
+    /// `delete_message`: só o autor; a mensagem fica como "apagada" (FR-017).
+    pub fn delete_message(
+        &mut self,
+        _actor: Actor<'_>,
+        _thread_id: &str,
+        _message_id: &str,
+    ) -> Result<ThreadView, &'static str> {
+        todo!("T042")
+    }
+
+    /// `delete_thread`: quem abriu ou o dono, com `confirm` (FR-018).
+    pub fn delete_thread(
+        &mut self,
+        _actor: Actor<'_>,
+        _thread_id: &str,
+        _confirm: bool,
+    ) -> Result<(), &'static str> {
+        todo!("T042")
+    }
+
+    /// `delete_resolved`: só o dono, com `confirm` (FR-019).
+    pub fn delete_resolved(
+        &mut self,
+        _actor: Actor<'_>,
+        _confirm: bool,
+    ) -> Result<usize, &'static str> {
+        todo!("T042")
+    }
+
+    /// `reanchor_thread`: âncora nova num trecho do `.typ` aberto (FR-009).
+    pub fn reanchor_thread(
+        &mut self,
+        _actor: Actor<'_>,
+        _thread_id: &str,
+        _relative: &str,
+        _from: u32,
+        _to: u32,
+    ) -> Result<ThreadView, &'static str> {
+        todo!("T042")
+    }
+
     /// `list_threads`: abertas em ordem do documento; resolvidas da mais recente para a mais
     /// antiga.
     pub fn list_threads(&self, actor: Actor<'_>, status: Status) -> Vec<ThreadView> {
@@ -1146,6 +1187,285 @@ mod tests {
         assert_eq!(
             fs::read_to_string(dir.path().join(file::REVIEW_PATH)).unwrap(),
             newer
+        );
+    }
+
+    // ---- apagar, excluir, reancorar (T039, T041; FR-009, FR-017 a FR-019) ----
+
+    /// Conversa da Ana com resposta do Bruno.
+    fn ana_and_bruno(review: &mut ProjectReview) -> ThreadView {
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "Pergunta @{Ana}")
+            .unwrap();
+        review.reply(BRUNO, &thread.id, "Resposta @{Ana}").unwrap()
+    }
+
+    #[test]
+    fn deleted_message_keeps_its_id_without_text() {
+        let (dir, mut review) = project();
+        let thread = ana_and_bruno(&mut review);
+        let bruno_msg = thread.messages[1].id.clone();
+        let after = review
+            .delete_message(BRUNO, &thread.id, &bruno_msg)
+            .unwrap();
+        let m = &after.messages[1];
+        assert_eq!(m.id, bruno_msg);
+        assert!(m.deleted);
+        assert_eq!(m.body, "");
+        assert!(m.mentions.is_empty());
+        assert!(!m.can.delete, "apagada não se apaga de novo");
+        let saved = &on_disk(&dir)["threads"][&thread.id]["messages"][1];
+        assert_eq!(saved["id"], bruno_msg.as_str());
+        assert_eq!(saved["deleted"], true);
+        assert_eq!(saved["body"], "");
+        assert_eq!(saved["mentions"], json!([]));
+    }
+
+    #[test]
+    fn deleting_the_first_message_keeps_thread_and_anchor() {
+        let (_dir, mut review) = project();
+        let thread = ana_and_bruno(&mut review);
+        let after = review
+            .delete_message(ANA, &thread.id, &thread.messages[0].id)
+            .unwrap();
+        assert!(after.messages[0].deleted);
+        assert_eq!(after.messages[1].body, "Resposta @{Ana}");
+        assert_eq!(after.range, thread.range);
+        assert_eq!(review.list_threads(ANA, Status::Open).len(), 1);
+    }
+
+    #[test]
+    fn only_the_author_deletes_a_message() {
+        let (dir, mut review) = project();
+        let thread = ana_and_bruno(&mut review);
+        let before = fs::read(dir.path().join(file::REVIEW_PATH)).unwrap();
+        assert_eq!(
+            review
+                .delete_message(ANA, &thread.id, &thread.messages[1].id)
+                .err(),
+            Some("forbidden"),
+            "nem a dona apaga mensagem alheia"
+        );
+        assert_eq!(
+            review
+                .delete_message(NOBODY, &thread.id, &thread.messages[1].id)
+                .err(),
+            Some("forbidden")
+        );
+        assert_eq!(
+            review
+                .delete_message(ANA, &thread.id, &"0".repeat(32))
+                .err(),
+            Some("not_found")
+        );
+        assert_eq!(
+            fs::read(dir.path().join(file::REVIEW_PATH)).unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn delete_thread_needs_confirmation_and_leaves_a_tombstone() {
+        let (dir, mut review) = project();
+        let thread = ana_and_bruno(&mut review);
+        assert_eq!(
+            review.delete_thread(ANA, &thread.id, false).err(),
+            Some("confirmation_required")
+        );
+        assert_eq!(
+            review.delete_thread(BRUNO, &thread.id, true).err(),
+            Some("forbidden"),
+            "Bruno não abriu a conversa nem é o dono"
+        );
+        review.delete_thread(ANA, &thread.id, true).unwrap();
+        let saved = on_disk(&dir);
+        assert!(saved["threads"].get(&thread.id).is_none());
+        assert_eq!(saved["tombstones"][&thread.id]["by"], "Ana");
+        assert!(saved["tombstones"][&thread.id]["at"].as_str().is_some());
+        assert!(review.list_threads(ANA, Status::Open).is_empty());
+        assert_eq!(
+            review.delete_thread(ANA, &thread.id, true).err(),
+            Some("not_found")
+        );
+    }
+
+    #[test]
+    fn owner_deletes_someone_elses_thread() {
+        let (_dir, mut review) = project();
+        let (from, to) = range_of("estudo");
+        let bruno = review
+            .create_thread(BRUNO, "main.typ", from, to, "Minha")
+            .unwrap();
+        // Ana é a dona (ANA.owner).
+        review.delete_thread(ANA, &bruno.id, true).unwrap();
+        assert!(review.list_threads(ANA, Status::Open).is_empty());
+    }
+
+    #[test]
+    fn delete_resolved_is_for_the_owner_and_spares_open_threads() {
+        let (dir, mut review) = project();
+        let (a, b) = range_of("estudo");
+        let (c, d) = range_of("revisão");
+        let open = review
+            .create_thread(BRUNO, "main.typ", a, b, "aberta")
+            .unwrap();
+        let done = review
+            .create_thread(BRUNO, "main.typ", c, d, "resolvida")
+            .unwrap();
+        review
+            .set_thread_status(BRUNO, &done.id, Status::Resolved)
+            .unwrap();
+
+        assert_eq!(
+            review.delete_resolved(ANA, false).err(),
+            Some("confirmation_required")
+        );
+        assert_eq!(review.delete_resolved(BRUNO, true).err(), Some("forbidden"));
+        assert_eq!(
+            review
+                .delete_resolved(
+                    Actor {
+                        name: Some("Ana"),
+                        owner: None
+                    },
+                    true
+                )
+                .err(),
+            Some("forbidden"),
+            "sem dono registrado ninguém é dono"
+        );
+        assert_eq!(review.delete_resolved(ANA, true), Ok(1));
+        let saved = on_disk(&dir);
+        assert!(saved["threads"].get(&open.id).is_some());
+        assert!(saved["threads"].get(&done.id).is_none());
+        assert_eq!(saved["tombstones"][&done.id]["by"], "Ana");
+        assert_eq!(review.delete_resolved(ANA, true), Ok(0));
+    }
+
+    #[test]
+    fn can_delete_follows_the_rules() {
+        let (_dir, mut review) = project();
+        let thread = ana_and_bruno(&mut review);
+        let carla = Actor {
+            name: Some("Carla"),
+            owner: Some("Ana"),
+        };
+        let views = |r: &ProjectReview, who| r.list_threads(who, Status::Open).remove(0);
+        let as_bruno = views(&review, BRUNO);
+        assert!(!as_bruno.can.delete);
+        assert_eq!(
+            as_bruno
+                .messages
+                .iter()
+                .map(|m| m.can.delete)
+                .collect::<Vec<_>>(),
+            [false, true]
+        );
+        let as_ana = views(&review, ANA);
+        assert!(as_ana.can.delete);
+        assert_eq!(
+            as_ana
+                .messages
+                .iter()
+                .map(|m| m.can.delete)
+                .collect::<Vec<_>>(),
+            [true, false]
+        );
+        let as_carla = views(&review, carla);
+        assert!(!as_carla.can.delete);
+        assert!(as_carla.messages.iter().all(|m| !m.can.delete));
+        assert!(!views(&review, NOBODY).can.delete);
+        let _ = thread;
+    }
+
+    #[test]
+    fn reanchor_detached_thread_on_a_new_range() {
+        let (dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "x")
+            .unwrap();
+        review.edit(
+            "main.typ",
+            &[Change {
+                from: from as usize,
+                to: to as usize,
+                insert: String::new(),
+            }],
+        );
+        assert!(review.list_threads(ANA, Status::Open)[0].detached);
+
+        let text = MAIN.replacen("revisão", "", 1);
+        let new_from = text[..text.find("acentuação").unwrap()]
+            .encode_utf16()
+            .count() as u32;
+        let new_to = new_from + "acentuação".encode_utf16().count() as u32;
+        let moved = review
+            .reanchor_thread(BRUNO, &thread.id, "main.typ", new_from, new_to)
+            .unwrap();
+        assert!(!moved.detached);
+        assert_eq!(
+            moved.range,
+            Some(Span {
+                from: new_from,
+                to: new_to
+            })
+        );
+        assert_eq!(moved.quote, "acentuação");
+        assert_eq!(moved.messages.len(), 1, "histórico intacto");
+        assert_eq!(on_disk(&dir)["threads"][&thread.id]["quote"], "acentuação");
+
+        // A âncora nova sobrevive a reabrir o projeto (estado CRDT gravado antes de responder).
+        let scope = Scope::new(dir.path()).unwrap();
+        let mut reopened = ProjectReview::load(&scope);
+        reopened.open_doc("main.typ", &text);
+        assert_eq!(
+            reopened.list_threads(ANA, Status::Open)[0].range,
+            Some(Span {
+                from: new_from,
+                to: new_to
+            })
+        );
+    }
+
+    #[test]
+    fn reanchor_errors() {
+        let (_dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "x")
+            .unwrap();
+        assert_eq!(
+            review
+                .reanchor_thread(ANA, &"0".repeat(32), "main.typ", from, to)
+                .err(),
+            Some("not_found")
+        );
+        assert_eq!(
+            review
+                .reanchor_thread(ANA, &thread.id, "main.typ", 3, 3)
+                .err(),
+            Some("empty_selection")
+        );
+        assert_eq!(
+            review
+                .reanchor_thread(ANA, &thread.id, "main.typ", 0, 9_999)
+                .err(),
+            Some("bad_range")
+        );
+        assert_eq!(
+            review
+                .reanchor_thread(ANA, &thread.id, "fechado.typ", 0, 2)
+                .err(),
+            Some("bad_range"),
+            "arquivo não aberto no editor"
+        );
+        assert_eq!(
+            review
+                .reanchor_thread(NOBODY, &thread.id, "main.typ", from, to)
+                .err(),
+            Some("no_display_name")
         );
     }
 }
