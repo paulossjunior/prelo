@@ -55,6 +55,14 @@ de um teste de viabilidade antes das tarefas que dependem deles (ver tasks.md).
   conversas daquele arquivo ficam "trecho removido".
 - **Alternativas**: substituir o texto inteiro — descartado: apagaria todos os itens e
   descolaria todas as âncoras.
+- **Limite conhecido** (achado no T021): uma mudança externa traz só o texto final, sem
+  intenção. Quando o texto apagado tem caracteres iguais aos da vizinhança, o diff mínimo
+  pode "guardar" um caractere de dentro do trecho e apagar o vizinho igual. A conversa fica
+  presa num caractere de texto idêntico em vez de "trecho removido". Nada se perde (FR-009),
+  e edições pelo editor não têm esse limite, porque chegam como deltas exatos.
+- **Borda com início apagado** (achado no T021): se o primeiro caractere do trecho foi
+  apagado, o início fica no item apagado, e o yrs insere texto novo depois dele. Digitar
+  nessa posição entra no trecho: apagar o começo e digitar no lugar é substituir o começo.
 
 ## R5 Arquivo `.prelo/review.json`
 
