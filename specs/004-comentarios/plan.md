@@ -107,7 +107,7 @@ src/
 ├── export.ts               # + PDF com comentários
 └── ipc.ts                  # + comandos
 
-fixtures/review/            # projetos de fixture (artigo, adulterados)
+src-tauri/tests/fixtures/review/          # projetos de fixture (artigo, adulterados)
 ```
 
 **Structure Decision**: mesmo layout da 003 (núcleo em `src-tauri/src`, interface em `src/`),
@@ -118,4 +118,5 @@ com um módulo `review` em cada lado.
 | Violação | Por que é preciso | Alternativa mais simples rejeitada porque |
 |---|---|---|
 | Spec e plano da 004 começam antes de a `1.0.0` estar "em produção" (constituição, Fluxo: transição entre features). Faltavam, em 2026-11-26: publicar o rascunho do release `v1.0.0`, validar o `.dmg` no macOS com evidência no épico #38, fechar #145 e #38 e veredito APROVADO do QA | O dono pediu as próximas features enquanto valida a `1.0.0` depois; planejar não toca em código nem na versão publicada. **Aprovado pelo dono em 2026-11-26, só para especificação e planejamento.** A implementação (qualquer tarefa de código do tasks.md) MUST NOT começar até a `1.0.0` cumprir a regra; defeito encontrado na validação vira `1.0.x` antes | Esperar a validação deixaria o time parado; não há risco para a `1.0.0` em escrever documentos numa branch separada |
+| Implementação da 004 começa antes de a `1.0.0` estar "em produção". Em 2026-12-02 continuavam faltando: publicar o rascunho do release `v1.0.0`, validar o `.dmg` no macOS, fechar #145 e #38 e o QA APROVADO (o último veredito foi REPROVADO porque o e2e não rodou) | **Aprovado pelo dono em 2026-12-02**: a implementação começa pela Fase 1 enquanto a validação da `1.0.0` corre em paralelo. Condições: o trabalho fica nas branches da 004 e nada da 004 entra em `main` antes de a `1.0.0` cumprir a regra. Defeito encontrado na validação vira `1.0.x` e tem prioridade sobre a 004 | Esperar a validação manual no macOS deixaria a implementação parada; o código da 004 fica isolado da versão publicada até o merge |
 | Yjs adotado na fase 2, antes do tempo real (fase 3) | Princípio V exige âncora por posição relativa do Yjs; decisão do dono Q-07 | Âncora por texto + contexto exigiria migração na R3 e quebra o Princípio V |
