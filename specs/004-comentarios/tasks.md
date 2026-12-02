@@ -96,7 +96,7 @@ trecho, fechar e reabrir; `.typ` compila no `typst` CLI sem vestígio.
 
 ### Implementação
 
-- [ ] T027 [US1] Implementar `create_thread`, `reply`, `list_threads`, `known_names` em `src-tauri/src/review/mod.rs` e registrar em `src-tauri/src/commands.rs` e na capability da janela (`src-tauri/capabilities/`), com `Thread.quote` truncado em 500 e gravação do estado CRDT antes de confirmar âncora nova, até T020–T023 passarem
+- [x] T027 [US1] Implementar `create_thread`, `reply`, `list_threads`, `known_names` em `src-tauri/src/review/mod.rs` e registrar em `src-tauri/src/commands.rs` e na capability da janela (`src-tauri/capabilities/`), com `Thread.quote` truncado em 500 e gravação do estado CRDT antes de confirmar âncora nova, até T020–T023 passarem
 - [ ] T028 [US1] Implementar `src/review/marks.ts` (StateField + decorações) e ligar ao editor em `src/editor/editor.ts`, até T024 passar
 - [ ] T029 [US1] Implementar `src/review/panel.ts` (painel recolhível no padrão de `src/panes.ts`, aba "Abertos") e estilos em `src/workspace.css`, até T025 passar
 - [ ] T030 [US1] Implementar `src/review/composer.ts` (CodeMirror mínimo com `@codemirror/autocomplete`) e a ação "Comentar" (menu e atalho; indisponível sem seleção) em `src/workspace.ts`, até T026 passar
