@@ -648,45 +648,189 @@ impl ProjectReview {
         Ok(self.view_of(thread_id, actor).expect("conversa existe"))
     }
 
-    /// `delete_message`: só o autor; a mensagem fica como "apagada" (FR-017).
+    /// Grava; em falha devolve `write_failed` e põe conversas e lápides como estavam.
+    fn persist_or_restore(
+        &mut self,
+        threads: std::collections::BTreeMap<String, Entry>,
+        tombstones: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<(), &'static str> {
+        self.persist().inspect_err(|_| {
+            self.loaded.file.threads = threads;
+            self.loaded.file.tombstones = tombstones;
+        })
+    }
+
+    /// Lápide `{ by, at }` para cada id excluído (data-model.md, emenda da 005). Acima de
+    /// `MAX_TOMBSTONES` saem as mais antigas, para o arquivo continuar legível.
+    fn bury(&mut self, ids: &[String], by: &str) {
+        let at = file::now_rfc3339();
+        let tombstones = &mut self.loaded.file.tombstones;
+        for id in ids {
+            tombstones.insert(id.clone(), serde_json::json!({ "by": by, "at": at }));
+        }
+        if tombstones.len() > file::MAX_TOMBSTONES {
+            let mut by_age: Vec<(String, String)> = tombstones
+                .iter()
+                .map(|(id, t)| (t["at"].as_str().unwrap_or_default().to_owned(), id.clone()))
+                .collect();
+            by_age.sort();
+            let excess = tombstones.len() - file::MAX_TOMBSTONES;
+            for (_, id) in by_age.into_iter().take(excess) {
+                tombstones.remove(&id);
+            }
+        }
+    }
+
+    /// `delete_message`: só o autor; a mensagem fica como "apagada", sem texto (FR-017).
     pub fn delete_message(
         &mut self,
-        _actor: Actor<'_>,
-        _thread_id: &str,
-        _message_id: &str,
+        actor: Actor<'_>,
+        thread_id: &str,
+        message_id: &str,
     ) -> Result<ThreadView, &'static str> {
-        todo!("T042")
+        self.writable()?;
+        let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) else {
+            return Err("not_found");
+        };
+        let message = thread
+            .messages
+            .iter_mut()
+            .find(|m| m.id == message_id)
+            .ok_or("not_found")?;
+        if actor.name != Some(message.author.as_str()) {
+            return Err("forbidden");
+        }
+        if !message.deleted {
+            let before = (message.body.clone(), message.mentions.clone());
+            message.deleted = true;
+            message.body.clear();
+            message.mentions.clear();
+            if let Err(e) = self.persist() {
+                if let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) {
+                    if let Some(m) = thread.messages.iter_mut().find(|m| m.id == message_id) {
+                        m.deleted = false;
+                        (m.body, m.mentions) = before;
+                    }
+                }
+                return Err(e);
+            }
+        }
+        Ok(self.view_of(thread_id, actor).expect("conversa existe"))
     }
 
-    /// `delete_thread`: quem abriu ou o dono, com `confirm` (FR-018).
+    /// `delete_thread`: quem abriu ou o dono, só com `confirm` (FR-018, Princípio V).
     pub fn delete_thread(
         &mut self,
-        _actor: Actor<'_>,
-        _thread_id: &str,
-        _confirm: bool,
+        actor: Actor<'_>,
+        thread_id: &str,
+        confirm: bool,
     ) -> Result<(), &'static str> {
-        todo!("T042")
+        self.writable()?;
+        if !confirm {
+            return Err("confirmation_required");
+        }
+        let thread = self.valid_thread(thread_id).ok_or("not_found")?;
+        let me = actor.name.ok_or("forbidden")?;
+        if thread.opened_by != me && actor.owner != Some(me) {
+            return Err("forbidden");
+        }
+        let snapshot = (
+            self.loaded.file.threads.clone(),
+            self.loaded.file.tombstones.clone(),
+        );
+        self.loaded.file.threads.remove(thread_id);
+        self.bury(&[thread_id.to_owned()], me);
+        self.persist_or_restore(snapshot.0, snapshot.1)
     }
 
-    /// `delete_resolved`: só o dono, com `confirm` (FR-019).
+    /// `delete_resolved`: só o dono, só com `confirm`; abertas ficam (FR-019).
     pub fn delete_resolved(
         &mut self,
-        _actor: Actor<'_>,
-        _confirm: bool,
+        actor: Actor<'_>,
+        confirm: bool,
     ) -> Result<usize, &'static str> {
-        todo!("T042")
+        self.writable()?;
+        if !confirm {
+            return Err("confirmation_required");
+        }
+        let me = actor.name.ok_or("forbidden")?;
+        if actor.owner != Some(me) {
+            return Err("forbidden");
+        }
+        let ids: Vec<String> = self
+            .loaded
+            .file
+            .valid_threads()
+            .filter(|(_, t)| t.status == Status::Resolved)
+            .map(|(id, _)| id.to_owned())
+            .collect();
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let snapshot = (
+            self.loaded.file.threads.clone(),
+            self.loaded.file.tombstones.clone(),
+        );
+        for id in &ids {
+            self.loaded.file.threads.remove(id);
+        }
+        self.bury(&ids, me);
+        self.persist_or_restore(snapshot.0, snapshot.1)?;
+        Ok(ids.len())
     }
 
-    /// `reanchor_thread`: âncora nova num trecho do `.typ` aberto (FR-009).
+    /// `reanchor_thread`: âncora nova num trecho do `.typ` aberto; o trecho citado passa a ser
+    /// o novo e a conversa deixa de estar "trecho removido" (FR-009). O estado CRDT é gravado
+    /// antes do `review.json`, como em `create_thread`.
     pub fn reanchor_thread(
         &mut self,
-        _actor: Actor<'_>,
-        _thread_id: &str,
-        _relative: &str,
-        _from: u32,
-        _to: u32,
+        actor: Actor<'_>,
+        thread_id: &str,
+        relative: &str,
+        from: u32,
+        to: u32,
     ) -> Result<ThreadView, &'static str> {
-        todo!("T042")
+        actor.name.ok_or("no_display_name")?;
+        self.writable()?;
+        self.valid_thread(thread_id).ok_or("not_found")?;
+        if from == to {
+            return Err("empty_selection");
+        }
+        let state = self.docs.get_mut(relative).ok_or("bad_range")?;
+        let anchor = state.doc.anchor(from, to)?;
+        let quote: String = slice_utf16(&state.doc.text(), from, to)
+            .chars()
+            .take(file::MAX_QUOTE_CHARS)
+            .collect();
+        state.dirty = true;
+        self.save_doc(relative).map_err(|e| {
+            eprintln!("prelo: estado das âncoras de {relative} não gravado: {e}");
+            "write_failed"
+        })?;
+        let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) else {
+            return Err("not_found");
+        };
+        let before = (
+            thread.file.clone(),
+            thread.anchor.clone(),
+            thread.quote.clone(),
+            std::mem::take(&mut thread.anchor_extra),
+        );
+        thread.file = relative.to_owned();
+        thread.anchor = anchor;
+        thread.quote = quote;
+        if let Err(e) = self.persist() {
+            if let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) {
+                (
+                    thread.file,
+                    thread.anchor,
+                    thread.quote,
+                    thread.anchor_extra,
+                ) = before;
+            }
+            return Err(e);
+        }
+        Ok(self.view_of(thread_id, actor).expect("conversa existe"))
     }
 
     /// `list_threads`: abertas em ordem do documento; resolvidas da mais recente para a mais

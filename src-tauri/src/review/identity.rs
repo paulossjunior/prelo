@@ -102,11 +102,29 @@ pub fn set_display_name(path: &Path, name: &str) -> Result<Settings, IdentityErr
 /// `claim_ownership` (FR-027): registra a pessoa local como dona do projeto, se ainda não há
 /// dono. Registro lido inválido não é regravado (`write_failed`, nada muda).
 pub fn claim_ownership(
-    _root: &Path,
-    _loaded: &mut crate::project::record::LoadedRecord,
-    _name: Option<&str>,
+    root: &Path,
+    loaded: &mut crate::project::record::LoadedRecord,
+    name: Option<&str>,
 ) -> Result<String, &'static str> {
-    todo!("T042")
+    use crate::project::record;
+    let name = name.ok_or("no_display_name")?;
+    if loaded.record.owner().is_some() {
+        return Err("owner_already_set");
+    }
+    if !loaded.may_rewrite() {
+        return Err("write_failed");
+    }
+    let previous = loaded.record.clone();
+    loaded
+        .record
+        .set_owner(name)
+        .map_err(|_| "no_display_name")?;
+    if let Err(e) = record::save(root, loaded) {
+        eprintln!("prelo: dono do projeto não gravado: {e:?}");
+        loaded.record = previous;
+        return Err("write_failed");
+    }
+    Ok(name.to_owned())
 }
 
 #[cfg(test)]
