@@ -292,3 +292,32 @@ describe("licenças de arquivos embutidos (D-15, D-16)", () => {
   });
 });
 
+
+describe("dependências da revisão (004, T002; research.md R1 e R4)", () => {
+  type Dep = string | { version?: string };
+  const deps = (): Record<string, Dep> =>
+    (parseToml(read("src-tauri/Cargo.toml")) as { dependencies?: Record<string, Dep> }).dependencies ?? {};
+  const version = (d: Dep | undefined) => (typeof d === "string" ? d : d?.version);
+
+  it("yrs (MIT) e similar (Apache-2.0) entram com versão exata", () => {
+    expect(version(deps().yrs)).toBe("=0.28.2");
+    expect(version(deps().similar)).toBe("=3.2.1");
+  });
+
+  it("nenhuma licença nova entra na lista geral nem em [licenses].allow", () => {
+    const before = [
+      "Apache-2.0",
+      "MIT",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "Zlib",
+      "Unicode-3.0",
+      "0BSD",
+      "CC0-1.0",
+      "Apache-2.0 WITH LLVM-exception",
+    ].sort();
+    expect([...parseAllowlist(read("security/licenses-allow.txt"))].sort()).toEqual(before);
+    expect([...denyAllowList(read("src-tauri/deny.toml"))].sort()).toEqual(before);
+  });
+});
