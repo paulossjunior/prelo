@@ -182,8 +182,9 @@ impl CrdtDoc {
 
     /// Conteúdo de `.prelo/crdt/<state_id(path)>.yjs`.
     pub fn encode_state(&self, path: &str) -> Vec<u8> {
-        let header = serde_json::json!({ "schema": STATE_SCHEMA, "path": path });
-        let mut out = serde_json::to_vec(&header).expect("cabeçalho é JSON");
+        // Ordem fixa das chaves, como no data-model (`json!` ordenaria `path` antes).
+        let path = serde_json::to_string(path).expect("caminho é JSON");
+        let mut out = format!(r#"{{"schema":{STATE_SCHEMA},"path":{path}}}"#).into_bytes();
         out.push(b'\n');
         out.extend(
             self.doc

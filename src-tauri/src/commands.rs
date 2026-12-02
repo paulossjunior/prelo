@@ -272,6 +272,8 @@ struct OpenProject {
     main_missing: bool,
     /// Arquivos não abertos que mudaram no disco, para a próxima compilação reler.
     disk: DiskChanges,
+    /// Comentários: `review.json` e documentos CRDT dos `.typ` abertos (004).
+    review: crate::review::ProjectReview,
 }
 
 impl OpenProject {
@@ -458,6 +460,8 @@ pub struct AppState {
     /// Ofertas de cópia para o projeto (D-13) e quem as recebe (em produção, o `emit`).
     offers: Arc<Mutex<CopyOffers>>,
     offer_listener: Arc<RwLock<Option<CopyOfferListener>>>,
+    /// Assinantes do `ReviewUpdate` (004).
+    review: Arc<crate::review::ReviewHub>,
 }
 
 /// Quem recebe cada oferta nova de cópia para o projeto.
@@ -482,6 +486,7 @@ impl AppState {
             trust: Trust::default(),
             offers: Arc::default(),
             offer_listener: Arc::default(),
+            review: Arc::default(),
         }
     }
 
@@ -605,6 +610,7 @@ impl AppState {
         let scope = Scope::new(root)?;
         let record = record::load(scope.root(), EMBEDDED_TYPST);
         let watcher = self.watch_root(scope.root());
+        let review = crate::review::ProjectReview::load(&scope);
         let mut project = OpenProject {
             scope,
             record,
@@ -613,6 +619,7 @@ impl AppState {
             _watcher: watcher,
             main_missing: false,
             disk: DiskChanges::default(),
+            review,
         };
         project.create_missing_record();
         project.main_missing = !project.main_exists();
@@ -625,6 +632,8 @@ impl AppState {
         }
         project.recompile();
         let info = project.info();
+        self.review.clear();
+        self.review.emit(&project.review.update("loaded"));
         *guard = Some(project);
         Ok(info)
     }
@@ -694,6 +703,8 @@ impl AppState {
             Err(_) => DiskChange::Ignored,
         };
         if outcome == DiskChange::Reloaded {
+            let text = file.text().to_owned();
+            project.review.disk_replaced(path.relative(), &text);
             project.recompile();
         }
         outcome
@@ -729,8 +740,11 @@ impl AppState {
                         .read(path.relative())
                         .map_err(|r| refusal_code(&r))?;
                     file.keep_disk(bytes)?;
+                    let text = file.text().to_owned();
+                    project.review.disk_replaced(path.relative(), &text);
                 }
             }
+            let file = project.files.get(path.relative()).ok_or(NOT_FOUND)?;
             let opened = OpenedFile {
                 text: file.text().to_owned(),
                 version: file.version(),
@@ -765,6 +779,7 @@ impl AppState {
         self.offers().reset(generation);
         let offers = self.offers.clone();
         let listener = self.offer_listener.clone();
+        let review = self.review.clone();
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
             .name(format!("prelo-offers-{generation}"))
@@ -788,6 +803,8 @@ impl AppState {
                     if tx.send(compilation).is_err() {
                         break;
                     }
+                    // No máximo um `anchors_moved` por compilação (contracts/ipc.md da 004).
+                    review.flush_moved();
                 }
             })
             .expect("falha ao criar a thread das ofertas de cópia");
@@ -799,8 +816,7 @@ impl AppState {
         &self,
         sink: impl Fn(&crate::review::ReviewUpdate) + Send + Sync + 'static,
     ) {
-        let _ = sink;
-        todo!("T017")
+        self.review.subscribe(Arc::new(sink));
     }
 
     /// Assina a prévia: `sink` recebe cada `PreviewUpdate`, e logo a prévia atual, se houver.
@@ -924,23 +940,32 @@ impl AppState {
     }
 
     pub fn open_file(&self, requested: &str) -> Result<OpenedFile, String> {
+        let hub = self.review.clone();
         self.with_path(requested, |project, path| {
-            if let Some(file) = project.files.get(path.relative()) {
-                return Ok(OpenedFile {
+            let opened = match project.files.get(path.relative()) {
+                Some(file) => OpenedFile {
                     text: file.text().to_owned(),
                     version: file.version(),
-                });
-            }
-            let bytes = project
-                .scope
-                .read(path.relative())
-                .map_err(|r| refusal_code(&r))?;
-            let file = OpenFile::from_bytes(bytes)?;
-            let opened = OpenedFile {
-                text: file.text().to_owned(),
-                version: file.version(),
+                },
+                None => {
+                    let bytes = project
+                        .scope
+                        .read(path.relative())
+                        .map_err(|r| refusal_code(&r))?;
+                    let file = OpenFile::from_bytes(bytes)?;
+                    let opened = OpenedFile {
+                        text: file.text().to_owned(),
+                        version: file.version(),
+                    };
+                    project.files.insert(path.relative().to_owned(), file);
+                    opened
+                }
             };
-            project.files.insert(path.relative().to_owned(), file);
+            // Comentários do arquivo que passa a estar no editor (004).
+            if path.relative().ends_with(".typ") {
+                project.review.open_doc(path.relative(), &opened.text);
+                hub.emit(&project.review.update("loaded"));
+            }
             Ok(opened)
         })
     }
@@ -954,6 +979,14 @@ impl AppState {
         self.with_path(requested, |project, path| {
             let file = project.files.get_mut(path.relative()).ok_or(NOT_FOUND)?;
             let version = file.edit(version, changes)?;
+            // O documento CRDT recebe os mesmos deltas, na mesma seção travada (004, T013).
+            project.review.edit(path.relative(), changes);
+            if project.review.active() == Some(path.relative())
+                && project.review.has_open_threads_in(path.relative())
+            {
+                self.review
+                    .defer_moved(project.review.update("anchors_moved"));
+            }
             // A prévia acompanha o texto não salvo (FR-013).
             project.recompile();
             Ok(version)
@@ -1007,6 +1040,16 @@ impl AppState {
                 .and_then(|path| file.save(path.absolute()));
             if saved.is_err() {
                 failed.push(relative.clone());
+            }
+        }
+        // Estado CRDT no mesmo ciclo do salvamento (research.md R3): só dos arquivos cujo texto
+        // já está no disco, para o estado nunca adiantar o `.typ`.
+        for relative in project.review.doc_paths() {
+            let on_disk = project.files.get(&relative).is_some_and(|f| !f.is_dirty());
+            if on_disk {
+                if let Err(e) = project.review.save_doc(&relative) {
+                    eprintln!("prelo: estado das âncoras de {relative} não gravado: {e}");
+                }
             }
         }
         failed.sort();

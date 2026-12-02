@@ -426,7 +426,7 @@ impl Thread {
         })
     }
 
-    fn to_value(&self) -> Value {
+    pub(crate) fn to_value(&self) -> Value {
         let mut map = self.extra.clone();
         let mut anchor = self.anchor_extra.clone();
         anchor.insert("start".into(), Value::from(self.anchor.start.clone()));
@@ -588,19 +588,25 @@ pub fn save(root: &Path, loaded: &mut LoadedReview) -> Result<(), SaveError> {
     Ok(())
 }
 
-/// Copia o arquivo inválido para `review.json.invalid-<AAAAMMDDThhmmssZ>` (FR-031). Se ele
-/// sumiu ou é um link/pasta, não há o que copiar: link e pasta não são seguidos nem apagados
-/// pela cópia, e o rename da gravação troca só a entrada do diretório.
-fn backup_invalid(path: &Path) -> std::io::Result<()> {
+/// Copia o arquivo inválido para `<nome>.invalid-<AAAAMMDDThhmmssZ>` ao lado dele (FR-031).
+/// Se ele sumiu ou é um link/pasta, não há o que copiar: link e pasta não são seguidos nem
+/// apagados pela cópia, e o rename da gravação troca só a entrada do diretório.
+pub(crate) fn backup_invalid(path: &Path) -> std::io::Result<()> {
     let is_file = std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file());
     if !is_file {
         return Ok(());
     }
     let (y, mo, d, h, mi, s) = utc_now();
-    let name = format!("review.json.invalid-{y:04}{mo:02}{d:02}T{h:02}{mi:02}{s:02}Z");
+    let file_name = path.file_name().expect("arquivo").to_string_lossy();
+    let name = format!("{file_name}.invalid-{y:04}{mo:02}{d:02}T{h:02}{mi:02}{s:02}Z");
     let target = path.with_file_name(name);
     let bytes = std::fs::read(path)?;
     write_atomic_with(&target, &bytes, || Ok(()))
+}
+
+/// Gravação atômica (temporário na mesma pasta, `fsync`, rename, `fsync` da pasta).
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_atomic_with(path, bytes, || Ok(()))
 }
 
 /// Gravação atômica com um gancho antes do rename (testes de interrupção, T011).
