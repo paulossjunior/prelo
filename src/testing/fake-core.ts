@@ -17,6 +17,8 @@ export interface FakeCore {
   emit(event: string, payload: unknown): void;
   /** Envia um `PreviewUpdate` pelo último canal de `subscribe_preview`. */
   push(update: unknown): void;
+  /** Envia um `ReviewUpdate` pelo último canal de `subscribe_review` (004). */
+  pushReview(update: unknown): void;
 }
 
 export function fakeCore(handlers: Record<string, Handler> = {}): FakeCore {
@@ -42,6 +44,9 @@ export function fakeCore(handlers: Record<string, Handler> = {}): FakeCore {
     return () => void set.delete(handler);
   };
   const ipc = createIpc({ invoke, listen, channel });
+  /** Canal passado na última chamada de `cmd` (cada assinatura tem o seu). */
+  const channelOf = (cmd: string) =>
+    log.filter((c) => c.cmd === cmd).at(-1)?.args.channel as ChannelLike<unknown> | undefined;
   return {
     ipc,
     invoke,
@@ -51,7 +56,8 @@ export function fakeCore(handlers: Record<string, Handler> = {}): FakeCore {
     emit: (event, payload) => {
       for (const h of [...(listeners.get(event) ?? [])]) h(payload);
     },
-    push: (update) => channels.at(-1)?.onmessage(update),
+    push: (update) => channelOf("subscribe_preview")?.onmessage(update),
+    pushReview: (update) => channelOf("subscribe_review")?.onmessage(update),
   };
 }
 

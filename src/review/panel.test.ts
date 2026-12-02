@@ -179,6 +179,15 @@ describe("painel de revisão", () => {
     await vi.waitFor(() => expect(container.querySelectorAll(".review-message")).toHaveLength(2));
   });
 
+  it("clear esvazia a lista e a contagem sem chamar o núcleo", async () => {
+    const { core, container, panel } = await mount([thread()]);
+    const calls = core.calls("list_threads").length;
+    panel.clear();
+    expect(cards(container)).toHaveLength(0);
+    expect(container.querySelector(".review-count")?.textContent).toBe("0");
+    expect(core.calls("list_threads")).toHaveLength(calls);
+  });
+
   it("falha ao listar mostra a mensagem de erro", async () => {
     const { container } = await mount([], {
       list_threads: () => {
