@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "compiler": {
+    "typst": "0.15.1"
+  },
+  "main": "main.typ",
+  "owner": {
+    "name": "Ana"
+  }
+}

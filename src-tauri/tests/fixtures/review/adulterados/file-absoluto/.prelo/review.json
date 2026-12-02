@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "threads": {
+    "000000000000000000000000000000a1": {
+      "file": "/etc/passwd",
+      "anchor": {
+        "start": "AAG0AQA=",
+        "end": "AAHIAUE="
+      },
+      "quote": "comentários ancorados",
+      "status": "open",
+      "openedBy": "Ana",
+      "openedAt": "2026-11-26T12:00:00Z",
+      "messages": [
+        {
+          "id": "00000000000000000000000000000001",
+          "author": "Ana",
+          "at": "2026-11-26T12:00:00Z",
+          "body": "Citar Greenberg (2019) aqui?",
+          "mentions": [],
+          "deleted": false
+        }
+      ]
+    }
+  }
+}

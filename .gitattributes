@@ -14,6 +14,8 @@
 *.otf binary
 *.ttf binary
 *.woff2 binary
+# Estado CRDT da revisão (004): update v1 do yrs depois de uma linha JSON.
+*.yjs binary
 
 # Texto de licença copiado byte a byte da fonte original (CRLF no original).
 src/fonts/OFL-IBMPlexSans.txt -text
