@@ -4,4 +4,5 @@
 
 pub mod crdt;
 pub mod file;
+pub mod identity;
 pub mod reconcile;

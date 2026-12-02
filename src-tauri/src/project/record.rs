@@ -176,6 +176,18 @@ impl ProjectRecord {
         self.main.as_deref().unwrap_or(DEFAULT_MAIN)
     }
 
+    /// Nome do dono (`owner.name`, FR-027). Ausente ou inválido → `None`.
+    pub fn owner(&self) -> Option<&str> {
+        let _ = &self.extra;
+        todo!("T016")
+    }
+
+    /// Registra o dono, preservando outros campos de `owner`. Nome inválido → `Err`.
+    pub fn set_owner(&mut self, name: &str) -> Result<(), ()> {
+        let _ = name;
+        todo!("T016")
+    }
+
     /// Só `choose_main_file` chama isto. Recusa caminho absoluto, com `..`, vazio ou com `\0`.
     pub fn set_main(&mut self, main: &str) -> Result<(), InvalidReason> {
         validate_main(main)?;
@@ -694,5 +706,39 @@ mod tests {
         let msg = InvalidReason::TooLarge.to_string();
         assert!(msg.contains(RECORD_PATH), "{msg}");
         assert_eq!(InvalidReason::TooLarge.code(), "project_json_invalid");
+    }
+
+    #[test]
+    fn owner_is_read_and_rewritten_preserving_unknown_fields() {
+        let mut record = ProjectRecord::parse(
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"},"owner":{"name":"Ana","desde":"2026"},"x":1}"#,
+        )
+        .unwrap();
+        assert_eq!(record.owner(), Some("Ana"));
+        record.set_owner("Bruno").unwrap();
+        let back = json(&record.to_json());
+        assert_eq!(
+            back["owner"],
+            serde_json::json!({ "name": "Bruno", "desde": "2026" })
+        );
+        assert_eq!(back["x"], 1);
+    }
+
+    #[test]
+    fn missing_or_invalid_owner_is_none() {
+        for raw in [
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"}}"#.as_slice(),
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"},"owner":"Ana"}"#,
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"},"owner":{"name":""}}"#,
+            br#"{"schema":1,"compiler":{"typst":"0.15.1"},"owner":{"name":7}}"#,
+        ] {
+            let record = ProjectRecord::parse(raw).expect("owner inválido não invalida o registro");
+            assert_eq!(record.owner(), None, "{}", String::from_utf8_lossy(raw));
+        }
+        let mut record = ProjectRecord::new(EMBEDDED);
+        assert!(record.set_owner("").is_err());
+        assert!(record.set_owner(&"N".repeat(101)).is_err());
+        record.set_owner("Ana").unwrap();
+        assert_eq!(json(&record.to_json())["owner"]["name"], "Ana");
     }
 }
