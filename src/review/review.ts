@@ -3,13 +3,15 @@
 // editor e ⌘⌥M / Ctrl+Alt+M), o pedido do nome antes do primeiro comentário, os avisos na barra
 // de status e as preferências ("Seu nome nos comentários").
 //
-// O app não tem menu nativo: "Comentar" fica no cabeçalho do editor, ao lado de "Revisão".
+// O app não tem menu nativo: "Comentar" fica no cabeçalho do editor, ao lado de "Revisão", e o
+// menu "Revisão" da barra superior reúne as mesmas ações num lugar fixo da janela (menu.ts).
 import { StateEffect } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import type { EditorHandle } from "../editor/editor";
 import { errorMessage, IpcError, toIpcError, type Ipc, type Thread, type ReviewUpdate } from "../ipc";
 import { mountComposer, type ComposerHandle } from "./composer";
 import { ensureDisplayName, mountIdentitySettings } from "./identity";
+import { mountReviewMenu } from "./menu";
 import { mountReviewPanel } from "./panel";
 
 export interface ReviewOptions {
@@ -26,6 +28,8 @@ export interface ReviewHandle {
   readonly toggle: HTMLButtonElement;
   /** "Comentar": ativo com trecho selecionado num `.typ`. */
   readonly commentButton: HTMLButtonElement;
+  /** Menu "Revisão" da barra superior. */
+  readonly menu: HTMLElement;
   /** "Preferências" da barra superior. */
   readonly settingsButton: HTMLButtonElement;
   /** Coluna do painel, ao lado do editor. */
@@ -100,6 +104,22 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
     toggle.setAttribute("aria-pressed", String(visible));
     if (visible) void panel.refresh();
   }
+
+  const menu = mountReviewMenu(document, {
+    shown: () => aside.hidden !== true,
+    show,
+    showTab: (status) => {
+      // Sem `show(true)`: a aba nova já relê a lista, não precisa reler a anterior.
+      aside.hidden = false;
+      toggle.setAttribute("aria-pressed", "true");
+      void panel.showTab(status);
+    },
+    canComment: () => {
+      refreshCommentButton();
+      return !commentButton.disabled;
+    },
+    comment: () => void comment(),
+  });
 
   function setActive(threadId: string | null) {
     active = threadId;
@@ -223,6 +243,7 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
 
   return {
     toggle,
+    menu: menu.element,
     commentButton,
     settingsButton,
     aside,
@@ -232,6 +253,7 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
       opts.editor()?.setReviewRanges(update.ranges);
       toggleCount.textContent = String(update.open);
       panel.setCounts(update.open, update.resolved);
+      menu.setCounts(update.open, update.resolved);
       warnings.textContent = update.warnings.map((w) => w.message).join(" · ");
       warnings.hidden = update.warnings.length === 0;
       if (update.reason !== "anchors_moved") void panel.refresh();
@@ -259,6 +281,7 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
       closeDraft();
       panel.clear();
       toggleCount.textContent = "0";
+      menu.setCounts(0, 0);
       warnings.textContent = "";
       warnings.hidden = true;
       refreshCommentButton();
@@ -266,6 +289,7 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
     destroy() {
       opts.dialogParent.removeEventListener("keydown", onKey);
       closeDraft();
+      menu.destroy();
       panel.destroy();
     },
   };

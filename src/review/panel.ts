@@ -45,6 +45,8 @@ export interface ReviewPanelHandle {
   readonly element: HTMLElement;
   /** Relê as conversas abertas do núcleo e redesenha. */
   refresh(): Promise<void>;
+  /** Mostra a aba "Abertos" ou "Resolvidos" (menu "Revisão"). */
+  showTab(status: ThreadStatus): Promise<void>;
   /** Destaca o cartão da conversa (clique numa marca do editor) ou nenhum. */
   highlight(threadId: string | null): void;
   /** Esvazia a lista sem chamar o núcleo (troca de projeto). */
@@ -105,13 +107,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     count.textContent = "0";
     button.append(doc.createTextNode(`${label} `), count);
     button.addEventListener("click", () => {
-      if (current === status) return;
-      current = status;
-      openTab.button.setAttribute("aria-selected", String(status === "open"));
-      resolvedTab.button.setAttribute("aria-selected", String(status === "resolved"));
-      list.replaceChildren();
-      clearComposers();
-      void refresh();
+      if (current !== status) void showTab(status);
     });
     tabs.append(button);
     return { button, count };
@@ -353,6 +349,18 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     list.replaceChildren(...threads.map(card));
   }
 
+  /** Troca de aba e relê; na aba atual, só relê. */
+  async function showTab(status: ThreadStatus): Promise<void> {
+    if (current !== status) {
+      current = status;
+      openTab.button.setAttribute("aria-selected", String(status === "open"));
+      resolvedTab.button.setAttribute("aria-selected", String(status === "resolved"));
+      list.replaceChildren();
+      clearComposers();
+    }
+    await refresh();
+  }
+
   async function refresh(): Promise<void> {
     const mine = ++generation;
     try {
@@ -393,6 +401,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
   return {
     element,
     refresh,
+    showTab,
     highlight,
     setCounts(open, resolved) {
       openTab.count.textContent = String(open);
