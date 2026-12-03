@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "threads": {
+    "000000000000000000000000000000a1": {
+      "file": "main.typ",
+      "anchor": {
+        "start": "AAG0AQA=",
+        "end": "AAHIAUE="
+      },
+      "quote": "comentários ancorados",
+      "status": "open",
+      "openedBy": "Ana",
+      "openedAt": "2026-11-26T12:00:00Z",
+      "messages": [
+        {
+          "id": "00000000000000000000000000000001",
+          "author": "Ana",
+          "at": "2026-11-26T12:00:00Z",
+          "body": "Citar Greenberg (2019) aqui?",
+          "mentions": [],
+          "deleted": false
+        }
+      ]
+    },
+    "000000000000000000000000000000a2": {
+      "file": "cap/metodo.typ",
+      "anchor": {
+        "start": "AAEoAA==",
+        "end": "AAE5QQ=="
+      },
+      "quote": "doze participantes",
+      "status": "resolved",
+      "openedBy": "Ana",
+      "openedAt": "2026-11-26T12:00:00Z",
+      "messages": [
+        {
+          "id": "00000000000000000000000000000002",
+          "author": "Ana",
+          "at": "2026-11-26T12:00:00Z",
+          "body": "Quantos eram de cada área?",
+          "mentions": [],
+          "deleted": false
+        },
+        {
+          "id": "00000000000000000000000000000003",
+          "author": "Bruno",
+          "at": "2026-11-26T12:00:00Z",
+          "body": "@Ana cinco de humanas e sete de exatas.",
+          "mentions": [
+            "Ana"
+          ],
+          "deleted": false
+        }
+      ],
+      "statusBy": "Ana",
+      "statusAt": "2026-11-26T12:00:00Z"
+    }
+  }
+}
