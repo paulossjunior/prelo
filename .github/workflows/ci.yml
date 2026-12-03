@@ -19,9 +19,53 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decide se a mudança toca o app. Só site/, exemplos/, o teste do site e os workflows do
+  # site → o app não é recompilado (o workflow Site cobre o site). Chamado pelo release.yml,
+  # push sem base conhecida ou qualquer outro arquivo → compila tudo.
+  changes:
+    name: changes
+    runs-on: ubuntu-22.04
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - id: diff
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          CALLED: ${{ github.workflow_ref != format('{0}/.github/workflows/ci.yml@{1}', github.repository, github.ref) }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "pull_request" ]; then
+            range="$BASE...$HEAD"
+          elif [ "$EVENT" = "push" ] && [ "$CALLED" != "true" ] \
+            && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            range="$BEFORE..$AFTER"
+          else
+            echo "app=true" >> "$GITHUB_OUTPUT"; echo "sem base para comparar: compila tudo"; exit 0
+          fi
+          files="$(git diff --name-only "$range")"
+          echo "$files"
+          others="$(printf '%s\n' "$files" | grep -Ev '^(site/|exemplos/|scripts/site\.test\.ts$|\.github/workflows/(site|pages)\.yml$)' | grep -v '^$' || true)"
+          if [ -z "$others" ]; then app=false; else app=true; fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "app=$app"
+
   verify:
     name: verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    # O job roda sempre, porque "verify (<sistema>)" são checks obrigatórios; quando só o site
+    # mudou, os passos são pulados e o check passa em segundos (o site tem o workflow site.yml).
+    needs: changes
+    env:
+      APP: ${{ needs.changes.outputs.app }}
     strategy:
       fail-fast: false
       matrix:
@@ -29,35 +73,44 @@ jobs:
         # Os nomes "verify (<sistema>)" são os checks exigidos pela proteção de cada branch.
         os: ${{ fromJSON((github.base_ref == 'dev' || github.ref == 'refs/heads/dev') && '["macos-latest"]' || '["ubuntu-22.04","windows-latest","macos-latest"]') }}
     steps:
-      - uses: actions/checkout@v5
+      - name: Só o site mudou (nada a compilar)
+        if: env.APP != 'true'
+        run: echo "Mudanças só em site/, exemplos/ ou no teste do site; veja o workflow Site."
+
+      - if: env.APP == 'true'
+        uses: actions/checkout@v5
 
       - name: Dependências de sistema (Linux)
-        if: runner.os == 'Linux'
+        if: env.APP == 'true' && runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev build-essential libssl-dev libxdo-dev webkit2gtk-driver xvfb dbus-x11
 
       - name: Rust (rust-toolchain.toml)
+        if: env.APP == 'true'
         run: rustup show active-toolchain || rustup toolchain install
 
-      - uses: Swatinem/rust-cache@v2
+      - if: env.APP == 'true'
+        uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
 
-      - uses: actions/setup-node@v5
+      - if: env.APP == 'true'
+        uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
 
       - name: Ferramentas de auditoria e WebDriver
+        if: env.APP == 'true'
         shell: bash
         run: |
           cargo install cargo-deny --locked
           if [ "$RUNNER_OS" != "macOS" ]; then cargo install tauri-driver --locked; fi
 
       - name: msedgedriver da mesma versão do WebView2 (Windows)
-        if: runner.os == 'Windows'
+        if: env.APP == 'true' && runner.os == 'Windows'
         shell: pwsh
         run: |
           $key = "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
@@ -83,17 +136,18 @@ jobs:
           "PRELO_NATIVE_DRIVER=$wrapper" >> $env:GITHUB_ENV
           "PRELO_NATIVE_DRIVER_LOG=$log" >> $env:GITHUB_ENV
 
-      - run: npm ci
+      - if: env.APP == 'true'
+        run: npm ci
 
       - name: npm run verify (Linux, tela virtual)
-        if: runner.os == 'Linux'
+        if: env.APP == 'true' && runner.os == 'Linux'
         env:
           # WebKitGTK sob xvfb pode não renderizar com o renderizador DMABUF.
           WEBKIT_DISABLE_DMABUF_RENDERER: "1"
         run: dbus-run-session -- xvfb-run --auto-servernum npm run verify
 
       - name: npm run verify
-        if: runner.os != 'Linux'
+        if: env.APP == 'true' && runner.os != 'Linux'
         run: npm run verify
 
       - name: Diagnóstico do WebView2 (Windows, em falha)
@@ -133,7 +187,8 @@ jobs:
   # oscilação de tempo num runner compartilhado não deve barrar a publicação.
   perf:
     name: perf (${{ matrix.os }})
-    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+    needs: changes
+    if: ${{ needs.changes.outputs.app == 'true' && !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -168,6 +223,8 @@ jobs:
   # do release oficial com SHA-256 fixado; o job `verify` e o app continuam sem `typst` (FR-010).
   equivalence:
     name: equivalence (${{ matrix.os }})
+    needs: changes
+    if: ${{ needs.changes.outputs.app == 'true' }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
