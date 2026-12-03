@@ -221,9 +221,16 @@ button.pt-item:hover { background: var(--accent-soft); }
 }
 .ol-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 1px; }
 .ol-item {
-  display: block; width: 100%; text-align: left; font: inherit; color: var(--fg);
-  background: none; border: 0; border-radius: 5px; padding: 3px 6px; cursor: pointer;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; font: inherit;
+  color: var(--fg); background: none; border: 0; border-radius: 5px; padding: 3px 6px;
+  cursor: pointer; white-space: nowrap;
+}
+.ol-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Conversas abertas na seção (004, FR-013): fundo das marcas de comentário, texto em tinta
+   (contraste AA nos dois temas; a cor --cmt sobre --cmt-bg fica em 4,07:1 no claro). */
+.ol-count {
+  flex: none; min-width: 1.4em; padding: 0 5px; border-radius: 8px; text-align: center;
+  font-size: 11px; font-weight: 600; color: var(--ink); background: var(--cmt-bg);
 }
 .ol-item:hover { background: var(--accent-soft); }
 .ol-item[aria-current="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }

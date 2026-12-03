@@ -147,10 +147,10 @@ trecho, fechar e reabrir; `.typ` compila no `typst` CLI sem vestígio.
 
 **Independent Test**: spec US4.
 
-- [ ] T045 [P] [US4] Testes em `src-tauri/src/review/outline.rs` ([research.md R10](research.md#r10-outline-com-contagem-fr-013)): conta só abertas não `detached`; conversa que atravessa seções conta onde começa; títulos aninhados; arquivo incluído conta no próprio arquivo
-- [ ] T046 [P] [US4] Testes em `src/project/outline.test.ts`: `OutlineItem.openComments` > 0 mostra número; 0 não mostra; atualiza com `ReviewUpdate` sem recarregar
-- [ ] T047 [US4] Implementar `src-tauri/src/review/outline.rs` e preencher `openComments` no comando `outline` (`src-tauri/src/compile/sync.rs` ou onde o `outline` da 003 é montado), até T045 passar
-- [ ] T048 [US4] Implementar a contagem em `src/project/outline.ts`, até T046 passar
+- [x] T045 [P] [US4] Testes em `src-tauri/src/review/outline.rs` ([research.md R10](research.md#r10-outline-com-contagem-fr-013)): conta só abertas não `detached`; conversa que atravessa seções conta onde começa; títulos aninhados; arquivo incluído conta no próprio arquivo
+- [x] T046 [P] [US4] Testes em `src/project/outline.test.ts`: `OutlineItem.openComments` > 0 mostra número; 0 não mostra; atualiza com `ReviewUpdate` sem recarregar
+- [x] T047 [US4] Implementar `src-tauri/src/review/outline.rs` e preencher `openComments` no comando `outline` (`src-tauri/src/compile/sync.rs` ou onde o `outline` da 003 é montado), até T045 passar
+- [x] T048 [US4] Implementar a contagem em `src/project/outline.ts`, até T046 passar
 
 **Checkpoint**: outline mostra onde está a revisão.
 

@@ -629,7 +629,13 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
       showError(toIpcError(err));
     }
     // Núcleo sem comentários (versão antiga ou teste) não impede o resto da área.
-    ipc.subscribeReview((u) => review.onUpdate(u)).catch((err: unknown) =>
+    ipc
+      .subscribeReview((u) => {
+        review.onUpdate(u);
+        // A contagem por seção do outline muda com as conversas e com edições (004, FR-013).
+        void outline.refresh();
+      })
+      .catch((err: unknown) =>
       console.warn("comentários: sem assinatura da revisão", err),
     );
     // Sem permissão de eventos na webview, escutar falha: o resto da área segue funcionando.
