@@ -197,3 +197,105 @@ describe("painel de revisão", () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("só para leitura");
   });
 });
+
+describe("aba Resolvidos e ações de estado (004, T034; FR-011, FR-015, FR-016)", () => {
+  const tab = (c: HTMLElement, name: RegExp) =>
+    [...c.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => name.test(t.textContent ?? ""));
+
+  function statusCore() {
+    const open = [thread({ id: "a1", quote: "aberta" })];
+    const resolved = [
+      thread({ id: "r2", quote: "mais recente", status: "resolved", statusBy: "Bruno", statusAt: "2026-12-02T16:00:00Z" }),
+      thread({ id: "r1", quote: "mais antiga", status: "resolved", statusBy: "Ana", statusAt: "2026-11-30T09:00:00Z" }),
+    ];
+    const lists = { open, resolved };
+    return {
+      lists,
+      handlers: {
+        list_threads: (a: Record<string, unknown>) => lists[a.status as "open" | "resolved"],
+        set_thread_status: (a: Record<string, unknown>) => {
+          const id = a.threadId as string;
+          const to = a.status as "open" | "resolved";
+          const from = to === "open" ? "resolved" : "open";
+          const moved = lists[from].find((t) => t.id === id)!;
+          lists[from] = lists[from].filter((t) => t.id !== id);
+          const changed = { ...moved, status: to, statusBy: "Ana", statusAt: "2026-12-02T17:00:00Z" } as Thread;
+          lists[to] = to === "resolved" ? [changed, ...lists[to]] : [...lists[to], changed];
+          return changed;
+        },
+      },
+    };
+  }
+
+  it("aba Resolvidos lista na ordem do núcleo, com quem resolveu e quando", async () => {
+    const { handlers } = statusCore();
+    const { core, container } = await mount([], handlers);
+    tab(container, /Resolvidos/)!.click();
+    await vi.waitFor(() => expect(cards(container).map((c) => c.dataset.threadId)).toEqual(["r2", "r1"]));
+    expect(core.calls("list_threads").at(-1)?.args).toEqual({ status: "resolved" });
+    expect(tab(container, /Resolvidos/)?.getAttribute("aria-selected")).toBe("true");
+    expect(tab(container, /Abertos/)?.getAttribute("aria-selected")).toBe("false");
+    const status = cards(container)[0]?.querySelector(".review-status");
+    expect(status?.textContent).toContain("Resolvida por Bruno");
+    expect(status?.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-02T16:00:00Z");
+  });
+
+  it("Resolver tira a conversa de Abertos; ela aparece em Resolvidos", async () => {
+    const { handlers } = statusCore();
+    const { core, container } = await mount([], handlers);
+    cards(container)[0]?.querySelector<HTMLButtonElement>(".review-resolve")?.click();
+    await vi.waitFor(() => expect(cards(container)).toHaveLength(0));
+    expect(core.calls("set_thread_status")[0]?.args).toEqual({ threadId: "a1", status: "resolved" });
+    tab(container, /Resolvidos/)!.click();
+    await vi.waitFor(() => expect(cards(container).map((c) => c.dataset.threadId)).toEqual(["a1", "r2", "r1"]));
+  });
+
+  it("Reabrir devolve a conversa às abertas", async () => {
+    const { handlers } = statusCore();
+    const { core, container } = await mount([], handlers);
+    tab(container, /Resolvidos/)!.click();
+    await vi.waitFor(() => expect(cards(container)).toHaveLength(2));
+    cards(container)[1]?.querySelector<HTMLButtonElement>(".review-reopen")?.click();
+    await vi.waitFor(() => expect(cards(container).map((c) => c.dataset.threadId)).toEqual(["r2"]));
+    expect(core.calls("set_thread_status")[0]?.args).toEqual({ threadId: "r1", status: "open" });
+    tab(container, /Abertos/)!.click();
+    await vi.waitFor(() => expect(cards(container).map((c) => c.dataset.threadId)).toEqual(["a1", "r1"]));
+  });
+
+  it("cartão aberto tem Resolver; resolvido tem Reabrir e Responder; nenhum tem Aceitar/Rejeitar", async () => {
+    const { handlers } = statusCore();
+    const { container } = await mount([], handlers);
+    const labels = () => [...container.querySelectorAll(".review-card button")].map((b) => b.textContent ?? "");
+    expect(labels()).toContain("Resolver");
+    expect(labels()).not.toContain("Reabrir");
+    tab(container, /Resolvidos/)!.click();
+    await vi.waitFor(() => expect(cards(container)).toHaveLength(2));
+    expect(labels()).toContain("Reabrir");
+    expect(labels()).toContain("Responder");
+    expect(labels()).not.toContain("Resolver");
+    expect(container.textContent).not.toMatch(/Aceitar|Rejeitar/);
+  });
+
+  it("setCounts mostra as contagens das duas abas", async () => {
+    const { handlers } = statusCore();
+    const { container, panel } = await mount([], handlers);
+    panel.setCounts(3, 7);
+    expect(tab(container, /Abertos/)?.querySelector(".review-count")?.textContent).toBe("3");
+    expect(tab(container, /Resolvidos/)?.querySelector(".review-count")?.textContent).toBe("7");
+  });
+
+  it("erro ao resolver mostra a mensagem e mantém o cartão", async () => {
+    const { handlers } = statusCore();
+    const { container } = await mount([], {
+      ...handlers,
+      set_thread_status: () => {
+        throw "review_read_only";
+      },
+    });
+    cards(container)[0]?.querySelector<HTMLButtonElement>(".review-resolve")?.click();
+    await vi.waitFor(() =>
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain("só para leitura"),
+    );
+    expect(cards(container)).toHaveLength(1);
+  });
+});

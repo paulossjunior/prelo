@@ -113,11 +113,11 @@ trecho, fechar e reabrir; `.typ` compila no `typst` CLI sem vestígio.
 
 **Independent Test**: spec US2.
 
-- [ ] T033 [P] [US2] Testes em `src-tauri/src/review/mod.rs` para `set_thread_status`: grava `Thread.statusBy` e `Thread.statusAt` ([data-model.md](data-model.md)); responder não muda `Thread.status`; `not_found`; `review_read_only`
-- [ ] T034 [P] [US2] Testes em `src/review/panel.test.ts`: aba "Resolvidos" da mais recente para a mais antiga com quem/quando; "Resolver" tira a marca e a conversa de "Abertos"; "Reabrir" devolve; nenhum botão "Aceitar"/"Rejeitar" em cartão de comentário (D-03, FR-016)
-- [ ] T035 [US2] Implementar `set_thread_status` em `src-tauri/src/review/mod.rs` e registrar em `src-tauri/src/commands.rs`, até T033 passar
-- [ ] T036 [US2] Implementar aba "Resolvidos" e ações em `src/review/panel.ts`, até T034 passar
-- [ ] T037 [US2] Estender `e2e/review.e2e.ts`: resolver, conferir em "Resolvidos", reabrir
+- [x] T033 [P] [US2] Testes em `src-tauri/src/review/mod.rs` para `set_thread_status`: grava `Thread.statusBy` e `Thread.statusAt` ([data-model.md](data-model.md)); responder não muda `Thread.status`; `not_found`; `review_read_only`
+- [x] T034 [P] [US2] Testes em `src/review/panel.test.ts`: aba "Resolvidos" da mais recente para a mais antiga com quem/quando; "Resolver" tira a marca e a conversa de "Abertos"; "Reabrir" devolve; nenhum botão "Aceitar"/"Rejeitar" em cartão de comentário (D-03, FR-016)
+- [x] T035 [US2] Implementar `set_thread_status` em `src-tauri/src/review/mod.rs` e registrar em `src-tauri/src/commands.rs`, até T033 passar
+- [x] T036 [US2] Implementar aba "Resolvidos" e ações em `src/review/panel.ts`, até T034 passar
+- [x] T037 [US2] Estender `e2e/review.e2e.ts`: resolver, conferir em "Resolvidos", reabrir
 
 **Checkpoint**: US1 + US2 entregam o ciclo básico de revisão.
 
