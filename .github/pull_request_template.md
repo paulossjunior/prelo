@@ -39,5 +39,7 @@ Sem épico: "Processo — sem épico" e de onde veio o pedido. -->
 - ...
 
 <!-- Base = main (branch padrão): "Closes #N", uma por issue.
-Outra base (dev, feature/*): a linha abaixo, com todas as issues. -->
+Outra base (dev, feature/*): a linha abaixo, com todas as issues.
+Liste TODAS as issues ligadas ao PR (trailers Task/Story/Epic dos commits e as resolvidas de
+passagem): no merge, cada uma é fechada com comentário apontando o PR. -->
 Refs #N (fechar à mão após o merge: a base não é a branch padrão)
