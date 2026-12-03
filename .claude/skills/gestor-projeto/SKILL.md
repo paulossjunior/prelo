@@ -1,7 +1,7 @@
 ---
 name: gestor-projeto
-description: Gestor de projeto do Prelo. Abre, atualiza e fecha issues no GitHub, monta e prioriza o backlog a partir dos documentos em docs/, e delega o trabalho de cada issue para o agente ou skill certo (doc-tecnica, speckit-*, cavecrew-*). Use quando o usuário falar em issue, backlog, priorizar, próxima tarefa, status do projeto, sprint, semana, milestone ou distribuir trabalho entre agentes.
-argument-hint: "backlog | priorizar | sprint | fechar-semana | abrir <assunto> | fechar #N | status | proxima | delegar #N"
+description: Gestor de projeto do Prelo. Abre, atualiza e fecha issues no GitHub, monta e prioriza o backlog a partir dos documentos em docs/, e delega o trabalho de cada issue para o agente ou skill certo (doc-tecnica, speckit-*, cavecrew-*). Use quando o usuário falar em issue, backlog, priorizar, próxima tarefa, status do projeto, sprint, semana, milestone, distribuir trabalho entre agentes, ou quando um PR for fechado ou tiver merge (fechar as issues ligadas a ele).
+argument-hint: "backlog | priorizar | sprint | fechar-semana | abrir <assunto> | fechar #N | pr-fechado #N | status | proxima | delegar #N"
 user-invocable: true
 ---
 
@@ -282,7 +282,13 @@ Ao delegar:
     abrem a issue certa (`gh issue view N`).
   - [ ] O que mudou, Como foi testado (vermelho → verde, verify), Decisões e Fora deste PR
     preenchidos; nenhum placeholder (`#N`, `T0xx`, `...`) sobrou.
-  - [ ] `Closes #N` só com base `main`; outra base usa `Refs #N (fechar à mão...)`.
+  - [ ] **Todas as issues ligadas ao PR listadas**, cada uma com link e título: o Épico, a
+    História e cada Task cujo trabalho o PR entrega (as dos trailers `Task:`/`Story:`/`Epic:`
+    dos commits, `git log <base>..HEAD --format='%b' | grep -E '^(Task|Story|Epic):'`), mais
+    bugs e issues de processo resolvidos de passagem. Nenhuma issue dos trailers pode faltar na
+    Rastreabilidade nem na linha de fechamento.
+  - [ ] `Closes #N` só com base `main`; outra base usa `Refs #N (fechar à mão...)`, com
+    **todas** as issues listadas.
   - [ ] Commits com corpo em pt-BR e trailers `Task`/`Story`/`Epic`
     (`git log origin/dev..HEAD --format='%s%n%b'`).
 - Features: a issue-mãe (ex.: #1) descreve o objetivo; as tarefas `T0xx` do `tasks.md` viram
@@ -327,6 +333,27 @@ Ao delegar:
   (suíte verde, incluindo testes de segurança, Princípio VI).
   Feche com comentário de evidência (`gh issue close N --comment`). Critério não atendido:
   não feche; comente o que falta. Use `--reason "not planned"` só para descarte decidido.
+- **pr-fechado #N** (também quando o usuário disser que fez o merge de um PR): feche as issues
+  ligadas ao PR.
+  1. `gh pr view N --json state,mergedAt,baseRefName,body,commits`. Se o PR foi fechado **sem
+     merge**, não feche nada: comente nas issues que o PR foi descartado e pare.
+  2. Junte as issues do PR: as da Rastreabilidade e das linhas `Closes`/`Refs` do corpo, mais
+     os trailers `Task:`/`Story:`/`Epic:` dos commits. Se alguma dos trailers faltar no corpo,
+     edite o PR (`gh pr edit N --body-file`) para listá-la, para o PR continuar sendo o
+     registro completo.
+  3. Feche, de baixo para cima, cada issue que o merge conclui, com comentário de evidência
+     apontando o PR (`gh issue close M --comment "Concluída no PR #N (merge em <base>)."`):
+     - **Tasks** listadas: fecham com o merge.
+     - **User Story**: fecha se todas as Tasks dela estiverem fechadas
+       (`gh api repos/{owner}/{repo}/issues/<US>/sub_issues`) e os critérios de aceite
+       verificados; senão comente o que falta.
+     - **Épico**: só pela regra de Fechamento (todas as filhas fechadas e `qa` APROVADO).
+     - Com base `main`, o GitHub já fechou as do `Closes`; confira e feche as que ficaram.
+  4. Liste no PR o que foi fechado (`gh pr comment N`): issues fechadas, as que ficaram
+     abertas e por quê. Depois regenere `docs/backlog.md`.
+
+  O merge feito pelo usuário vale como confirmação para fechar as issues listadas no PR; abrir
+  issue nova, editar labels ou mover milestones continua pedindo confirmação.
 - **proxima**: a issue de maior prioridade sem bloqueio, com o executor e o primeiro comando.
 - **delegar #N**: leia a issue, escolha o executor pela tabela e dispare.
 
