@@ -55,7 +55,7 @@ pub struct SourcePosition {
     pub column: u32,
 }
 
-/// `OutlineItem` (data-model.md): `{ level, title, path, line, page, yPt }`.
+/// `OutlineItem` (data-model.md): `{ level, title, path, line, page, yPt, openComments }`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutlineItem {
@@ -66,6 +66,8 @@ pub struct OutlineItem {
     pub line: u32,
     pub page: usize,
     pub y_pt: f64,
+    /// Conversas abertas na seção (004, FR-013); quem preenche é `AppState::outline`.
+    pub open_comments: u32,
 }
 
 /// Caminho relativo à raiz de `id`, se for arquivo do projeto (não de pacote).
@@ -180,6 +182,7 @@ impl Synced {
                     line: origin.line,
                     page: page.page,
                     y_pt: page.y_pt,
+                    open_comments: 0,
                 })
             })
             .collect()

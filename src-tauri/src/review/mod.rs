@@ -5,6 +5,7 @@
 pub mod crdt;
 pub mod file;
 pub mod identity;
+pub mod outline;
 pub mod reconcile;
 
 use serde::Serialize;
@@ -47,7 +48,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use crate::fs::save::Change;
-use crate::fs::scope::{Refusal, Scope};
+use crate::fs::scope::{Refusal, Scope, MAX_FILE_BYTES};
 use crdt::{state_id, CrdtDoc, MAX_STATE_BYTES};
 use file::{Entry, LoadedReview, ReviewState, Status};
 
@@ -321,6 +322,59 @@ impl ProjectReview {
                 })
             })
             .collect()
+    }
+
+    /// Início (arquivo e linha) de cada conversa aberta e não destacada, para a contagem do
+    /// outline (US4, R10). Arquivo aberto no editor usa o documento carregado; os outros, o
+    /// estado de `.prelo/crdt` conciliado com o texto do disco numa cópia que não é gravada.
+    pub fn open_starts(&self) -> Vec<outline::ThreadStart> {
+        let mut by_file: HashMap<&str, Vec<&crdt::Anchor>> = HashMap::new();
+        for (_, t) in self.loaded.file.valid_threads() {
+            if t.status == Status::Open {
+                by_file.entry(t.file.as_str()).or_default().push(&t.anchor);
+            }
+        }
+        let mut starts = Vec::new();
+        for (path, anchors) in by_file {
+            let from_disk;
+            let doc = match self.docs.get(path) {
+                Some(state) => &state.doc,
+                None => match self.doc_from_disk(path) {
+                    Some(doc) => {
+                        from_disk = doc;
+                        &from_disk
+                    }
+                    None => continue,
+                },
+            };
+            let text = doc.text();
+            for anchor in anchors {
+                if let Ok(Some((from, _))) = doc.resolve(anchor) {
+                    starts.push(outline::ThreadStart {
+                        path: path.to_owned(),
+                        line: outline::line_of(&text, from),
+                    });
+                }
+            }
+        }
+        starts
+    }
+
+    /// Documento CRDT de um `.typ` fora do editor, conciliado com o texto atual do disco. Sem
+    /// estado válido ou sem o arquivo, `None` (as conversas dele não contam no outline).
+    fn doc_from_disk(&self, relative: &str) -> Option<CrdtDoc> {
+        if !prelo_dir_ok(&self.root) {
+            return None;
+        }
+        let bytes = read_regular(&self.state_path(relative), MAX_STATE_BYTES).ok()??;
+        let mut doc = CrdtDoc::decode_state(relative, &bytes).ok()?;
+        let limit = usize::try_from(MAX_FILE_BYTES).unwrap_or(usize::MAX);
+        let text = read_regular(&self.root.join(relative), limit).ok()??;
+        if text.len() > limit {
+            return None;
+        }
+        reconcile::reconcile(&mut doc, &String::from_utf8(text).ok()?);
+        Some(doc)
     }
 
     /// Evento com o estado atual.
@@ -1611,5 +1665,78 @@ mod tests {
                 .err(),
             Some("no_display_name")
         );
+    }
+
+    // ---- outline (T045; FR-013, R10) ----
+
+    fn starts(review: &ProjectReview) -> Vec<(String, u32)> {
+        let mut all: Vec<_> = review
+            .open_starts()
+            .into_iter()
+            .map(|s| (s.path, s.line))
+            .collect();
+        all.sort();
+        all
+    }
+
+    #[test]
+    fn open_starts_count_only_open_attached_threads_at_their_first_line() {
+        let (_dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        review
+            .create_thread(ANA, "main.typ", from, to, "a")
+            .unwrap();
+        // Atravessa o título e a linha 2: conta só onde começa (linha 1).
+        let crossing = review
+            .create_thread(ANA, "main.typ", at("Introdução"), at("estudo"), "b")
+            .unwrap();
+        let (from, to) = range_of("acentuação");
+        let resolved = review
+            .create_thread(ANA, "main.typ", from, to, "c")
+            .unwrap();
+        review
+            .set_thread_status(ANA, &resolved.id, Status::Resolved)
+            .unwrap();
+        let (from, to) = range_of("Um");
+        review
+            .create_thread(ANA, "main.typ", from, to, "d")
+            .unwrap();
+        // Apaga "Um " inteiro: a conversa "d" fica destacada e sai da contagem.
+        review.edit(
+            "main.typ",
+            &[Change {
+                from: from as usize,
+                to: to as usize + 1,
+                insert: String::new(),
+            }],
+        );
+        assert_eq!(
+            starts(&review),
+            [("main.typ".to_owned(), 1), ("main.typ".to_owned(), 2)]
+        );
+        assert!(review
+            .list_threads(ANA, Status::Open)
+            .iter()
+            .any(|t| t.id == crossing.id && !t.detached));
+    }
+
+    #[test]
+    fn open_starts_cover_files_not_open_in_the_editor() {
+        let (dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        review
+            .create_thread(ANA, "main.typ", from, to, "a")
+            .unwrap();
+        review.save_doc("main.typ").unwrap();
+        // Projeto reaberto sem nenhum arquivo no editor: o trecho vem do estado em disco.
+        let scope = Scope::new(dir.path()).unwrap();
+        let reopened = ProjectReview::load(&scope);
+        assert_eq!(starts(&reopened), [("main.typ".to_owned(), 2)]);
+        // Arquivo editado fora do app: concilia com o texto do disco sem gravar nada.
+        let state = review.state_path("main.typ");
+        let before = fs::read(&state).unwrap();
+        fs::write(dir.path().join("main.typ"), format!("// nota\n{MAIN}")).unwrap();
+        assert_eq!(starts(&reopened), [("main.typ".to_owned(), 3)]);
+        assert_eq!(fs::read(&state).unwrap(), before);
     }
 }
