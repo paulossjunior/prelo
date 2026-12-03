@@ -142,6 +142,16 @@ describe("comentários (004, US1)", () => {
       timeoutMsg: "a marca continuou depois de excluir",
     });
   });
+
+  it("menu Revisão da barra superior esconde o painel e abre direto em Resolvidos", async () => {
+    await $(".ws-top .ws-review-menu").click();
+    await $("[role='menuitemcheckbox']*=Mostrar comentários").click();
+    await expect($(".ws-review")).not.toBeDisplayed({ wait: 5_000 });
+    await $(".ws-top .ws-review-menu").click();
+    await $("[role='menuitem']*=Conversas resolvidas").click();
+    await expect($(".ws-review")).toBeDisplayed({ wait: 5_000 });
+    await expect($("button.review-tab*=Resolvidos")).toHaveAttribute("aria-selected", "true");
+  });
 });
 
 /** Troca o nome de exibição pelas Preferências. */

@@ -194,7 +194,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   editorHead.append(review.commentButton, review.toggle);
   editorRow.append(review.aside);
   status.insertBefore(review.warnings, compilerEl.previousSibling);
-  aboutBtn.before(review.settingsButton);
+  aboutBtn.before(review.menu, review.settingsButton);
 
   // Painel "Erros" entre o corpo e a barra de status (FR-006a).
   const problems: ProblemsHandle = mountProblems(app, {

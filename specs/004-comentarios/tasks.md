@@ -179,6 +179,7 @@ final.
 - [ ] T055 [P] Acessibilidade em `src/review/panel.test.ts`: painel e abas navegáveis por teclado, `aria-selected`, foco volta ao editor após enviar, nomes acessíveis dos botões
 - [ ] T056 [P] Atualizar `docs/requisitos.md` (RF-16, RF-17, RF-43 e RF-04 com issue/US da 004), `docs/release-plan.md` (R2: épico, specs 004/005, Q-03/Q-05/Q-07 resolvidas) e `docs/arquitetura.md` §4 (arquivos `.prelo/crdt/`, PDF com comentários em 2 passagens) via agente `doc-tecnica`
 - [ ] T057 Rodar `npm run verify` completo e o [quickstart.md](quickstart.md) no macOS; registrar evidência no épico
+- [x] T061 [US1] Menu "Revisão" na barra superior (`src/review/menu.ts`), pedido no teste manual de 2026-12-02: o painel começa escondido e o botão do cabeçalho do editor passava despercebido. Opções: mostrar/esconder comentários, comentar seleção, conversas abertas, conversas resolvidas; padrão menu button da WAI-ARIA. Testes em `src/workspace.test.ts` e `e2e/review.e2e.ts`
 - [ ] T058 Revisão do agente `qa` (modo validar): princípios I–VI, cobertura de SC-001 a SC-008; veredito APROVADO/REPROVADO no épico
 
 ---

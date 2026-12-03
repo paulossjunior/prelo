@@ -262,6 +262,26 @@ body { background: var(--bg); color: var(--fg); font: 13px/1.5 var(--f-body); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
 .btn.sm { font-size: 11.5px; padding: 3px 8px; }
 .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Menu "Revisão" da barra superior (src/review/menu.ts). */
+.ws-menu { position: relative; }
+.ws-menu-list {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; min-width: 240px;
+  display: flex; flex-direction: column; padding: 4px; background: var(--surface); color: var(--fg);
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
+}
+.ws-menu-list[hidden] { display: none; }
+.ws-menu-item {
+  display: flex; align-items: center; gap: 8px;
+  font: inherit; font-size: 12.5px; text-align: left; color: inherit; background: none;
+  border: 0; border-radius: 5px; padding: 6px 10px; cursor: pointer;
+}
+.ws-menu-item::before { content: ""; width: 1em; flex: none; }
+.ws-menu-item > span { flex: 1; }
+.ws-menu-item[aria-checked="true"]::before { content: "✓"; }
+.ws-menu-item:hover:not(:disabled), .ws-menu-item:focus-visible { background: var(--accent-soft); outline: none; }
+.ws-menu-item:disabled { opacity: 0.5; cursor: not-allowed; }
+.ws-menu-hint { font: 11px var(--f-mono); color: var(--muted); }
+.ws-menu-sep { height: 1px; margin: 4px 6px; background: var(--line); }
 .ws-message {
   padding: 5px 12px; font-size: 12.5px; color: var(--err); background: var(--err-bg);
   border-bottom: 1px solid var(--line);
