@@ -1080,4 +1080,95 @@ describe("comentários (004, T031)", () => {
     await settle();
     expect(core.calls("list_threads").length).toBeGreaterThan(listed);
   });
+
+  describe("menu Revisão na barra superior", () => {
+    const menuButton = (root: ParentNode) => root.querySelector<HTMLButtonElement>(".ws-top .ws-review-menu");
+    const menu = (root: ParentNode) => root.querySelector<HTMLElement>(".ws-review-menu-list");
+    const item = (root: ParentNode, name: RegExp) =>
+      [...(menu(root)?.querySelectorAll<HTMLButtonElement>("[role^='menuitem']") ?? [])].find((b) =>
+        name.test(b.textContent ?? ""),
+      ) ?? null;
+
+    async function opened(extra: Parameters<typeof fakeCore>[0] = {}) {
+      const ctx = reviewSetup(extra);
+      await ctx.ws.ready;
+      await ctx.ws.showProject(INFO);
+      ctx.core.pushReview(reviewUpdate({ open: 1, resolved: 2 }));
+      await settle();
+      menuButton(ctx.root)!.click();
+      return ctx;
+    }
+
+    it("fica no topo e abre com as opções e as contagens", async () => {
+      const { root } = await opened();
+      const btn = menuButton(root)!;
+      expect(btn.textContent).toContain("Revisão");
+      expect(btn.getAttribute("aria-haspopup")).toBe("menu");
+      expect(btn.getAttribute("aria-expanded")).toBe("true");
+      expect(menu(root)?.getAttribute("role")).toBe("menu");
+      expect(menu(root)?.hidden).toBe(false);
+      expect(item(root, /Mostrar comentários/)?.getAttribute("role")).toBe("menuitemcheckbox");
+      expect(item(root, /Conversas abertas/)?.textContent).toContain("1");
+      expect(item(root, /Conversas resolvidas/)?.textContent).toContain("2");
+      expect(item(root, /Comentar seleção/)?.textContent).toContain("Ctrl+Alt+M");
+      expect(root.ownerDocument!.activeElement).toBe(item(root, /Mostrar comentários/));
+    });
+
+    it("Mostrar comentários abre o painel; de novo, esconde", async () => {
+      const { root } = await opened();
+      item(root, /Mostrar comentários/)!.click();
+      await settle();
+      expect(reviewAside(root)?.hidden).toBe(false);
+      expect(menu(root)?.hidden).toBe(true);
+      menuButton(root)!.click();
+      expect(item(root, /Mostrar comentários/)?.getAttribute("aria-checked")).toBe("true");
+      item(root, /Mostrar comentários/)!.click();
+      expect(reviewAside(root)?.hidden).toBe(true);
+    });
+
+    it("Conversas resolvidas abre o painel já na aba Resolvidos", async () => {
+      const { core, root } = await opened();
+      item(root, /Conversas resolvidas/)!.click();
+      await settle();
+      expect(reviewAside(root)?.hidden).toBe(false);
+      const tab = [...root.querySelectorAll<HTMLElement>(".review-tab")].find((t) =>
+        /Resolvidos/.test(t.textContent ?? ""),
+      );
+      expect(tab?.getAttribute("aria-selected")).toBe("true");
+      expect(core.calls("list_threads").at(-1)?.args).toEqual({ status: "resolved" });
+
+      menuButton(root)!.click();
+      item(root, /Conversas abertas/)!.click();
+      await settle();
+      expect(core.calls("list_threads").at(-1)?.args).toEqual({ status: "open" });
+    });
+
+    it("Comentar seleção segue o botão Comentar", async () => {
+      const { root, ws } = await opened();
+      expect(item(root, /Comentar seleção/)?.disabled).toBe(true);
+      menuButton(root)!.click();
+      ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
+      menuButton(root)!.click();
+      expect(item(root, /Comentar seleção/)?.disabled).toBe(false);
+      item(root, /Comentar seleção/)!.click();
+      await settle();
+      expect(root.querySelector(".review-draft .review-quote")?.textContent).toBe("= Introdução");
+    });
+
+    it("Escape e clique fora fecham o menu; setas andam entre as opções", async () => {
+      const { root } = await opened();
+      const list = menu(root)!;
+      const doc = root.ownerDocument!;
+      list.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      expect(doc.activeElement).not.toBe(item(root, /Mostrar comentários/));
+      expect(list.contains(doc.activeElement)).toBe(true);
+      list.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(list.hidden).toBe(true);
+      expect(menuButton(root)?.getAttribute("aria-expanded")).toBe("false");
+      expect(doc.activeElement).toBe(menuButton(root));
+      menuButton(root)!.click();
+      root.querySelector<HTMLElement>(".ws-editor")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      expect(list.hidden).toBe(true);
+    });
+  });
 });
