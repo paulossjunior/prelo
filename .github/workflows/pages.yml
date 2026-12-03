@@ -8,7 +8,7 @@ on:
     paths: ["site/**"]
   workflow_dispatch:
 
-# Sem permissões no topo: o único job declara só o que precisa.
+# Sem permissões no topo: cada job declara só o que precisa.
 permissions: {}
 
 # Uma publicação por vez; a que está em andamento termina antes da próxima.
@@ -17,8 +17,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Os mesmos testes do workflow Site; nada é publicado se falharem.
+  test:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/site.yml
+
   deploy:
     name: deploy
+    needs: test
     runs-on: ubuntu-22.04
     permissions:
       contents: read

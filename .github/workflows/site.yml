@@ -1,0 +1,51 @@
+# Testes do site estático (site/): HTML, links, CSP, acessibilidade, contraste e o tutorial
+# (scripts/site.test.ts). Separado do CI do app: mudar só o site não recompila o Prelo, e o CI
+# do app pula a compilação nesse caso (job `changes` do ci.yml).
+# workflow_call: o pages.yml roda estes testes antes de publicar.
+name: Site
+
+on:
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - "site/**"
+      - "exemplos/**"
+      - "scripts/site.test.ts"
+      - ".github/workflows/site.yml"
+      - ".github/workflows/pages.yml"
+  push:
+    branches: [main, dev]
+    paths:
+      - "site/**"
+      - "exemplos/**"
+      - "scripts/site.test.ts"
+      - ".github/workflows/site.yml"
+      - ".github/workflows/pages.yml"
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Com o nome do workflow: quando o Pages chama este, não cancela a execução do próprio Site.
+  group: site-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: site
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Testes do site
+        run: npx vitest run scripts/site.test.ts
