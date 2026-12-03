@@ -2,7 +2,7 @@
 // data-model.md `OutlineItem`). Lista os títulos de seção do último documento que compilou, em
 // ordem e com recuo por nível, como no protótipo (`.side h4` + `.outline`). Títulos entram como
 // texto, nunca como marcação. Clicar numa seção entrega o item a quem montou, que leva editor
-// e prévia até ela. A contagem de pendências por seção fica para a fase de revisão (FR-005).
+// e prévia até ela. Seção com conversas abertas mostra o número ao lado (004, FR-013).
 import type { Ipc, OutlineItem } from "../ipc";
 import "../workspace.css";
 
@@ -50,7 +50,18 @@ export function mountOutline(parent: HTMLElement, opts: OutlineOptions): Outline
       const b = document.createElement("button");
       b.type = "button";
       b.className = "ol-item";
-      b.textContent = item.title;
+      const title = document.createElement("span");
+      title.className = "ol-title";
+      title.textContent = item.title;
+      b.append(title);
+      const open = item.openComments ?? 0;
+      if (open > 0) {
+        const count = document.createElement("span");
+        count.className = "ol-count";
+        count.textContent = String(open);
+        count.setAttribute("aria-label", open === 1 ? "1 comentário aberto" : `${open} comentários abertos`);
+        b.append(count);
+      }
       b.title = `${item.path}, linha ${item.line}`;
       b.dataset.level = String(item.level);
       b.style.paddingLeft = `${6 + Math.max(0, item.level - 1) * INDENT}px`;

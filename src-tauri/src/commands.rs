@@ -1123,16 +1123,32 @@ impl AppState {
             .and_then(|synced| synced.jump_from_click(page, x_pt, y_pt)))
     }
 
-    /// Títulos de seção do último documento bom, em ordem (US4, FR-005); vazio sem prévia.
+    /// Títulos de seção do último documento bom, em ordem (US4 da 003, FR-005), com as
+    /// conversas abertas de cada um (US4 da 004, FR-013); vazio sem prévia.
     pub fn outline(&self) -> Result<Vec<OutlineItem>, String> {
-        if self.lock().is_none() {
-            return Err(NO_PROJECT.into());
-        }
-        Ok(self
+        let starts = {
+            let guard = self.lock();
+            let project = guard.as_ref().ok_or(NO_PROJECT)?;
+            project.review.open_starts()
+        };
+        let mut items = self
             .preview
             .synced()
             .map(|synced| synced.outline())
-            .unwrap_or_default())
+            .unwrap_or_default();
+        let sections: Vec<_> = items
+            .iter()
+            .map(|i| crate::review::outline::Section {
+                level: i.level,
+                path: &i.path,
+                line: i.line,
+            })
+            .collect();
+        let counts = crate::review::outline::open_per_section(&sections, &starts);
+        for (item, count) in items.iter_mut().zip(counts) {
+            item.open_comments = count;
+        }
+        Ok(items)
     }
 
     /// Posições na prévia do trecho em `offset` (US4).

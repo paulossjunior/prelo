@@ -51,6 +51,18 @@ describe("painel de estrutura", () => {
     expect(items[2]!.title).toContain("capitulos/metodo.typ");
   });
 
+  it("seção com conversas abertas mostra o número; sem conversas, nada (004, FR-013)", async () => {
+    const counted = ITEMS.map((item, i) => ({ ...item, openComments: [2, 0, 1, 0][i] }));
+    const { parent, handle } = setup(() => counted);
+    await handle.refresh();
+    const counts = entries(parent).map((b) => b.querySelector(".ol-count"));
+    expect(counts.map((c) => c?.textContent ?? null)).toEqual(["2", null, "1", null]);
+    expect(counts[0]?.getAttribute("aria-label")).toBe("2 comentários abertos");
+    expect(counts[2]?.getAttribute("aria-label")).toBe("1 comentário aberto");
+    // O título continua o mesmo texto, sem o número grudado.
+    expect(entries(parent)[0]!.querySelector(".ol-title")?.textContent).toBe("1 Introdução");
+  });
+
   it("clicar numa seção entrega o item", async () => {
     const { parent, handle, onSelect } = setup();
     await handle.refresh();
@@ -109,6 +121,8 @@ async function workspace() {
   const core = fakeCore({
     get_app_info: () => ({ version: "0.1.0", os: "macos", arch: "aarch64" }),
     subscribe_preview: () => null,
+    subscribe_review: () => null,
+    list_threads: () => [],
     open_project_dialog: () => INFO,
     list_tree: () => [],
     open_file: (a) => ({ text: FILES[a.path as string] ?? "", version: 1 }),
@@ -145,6 +159,20 @@ describe("na área de trabalho", () => {
     core.push(upd(3));
     await settle(10);
     expect(core.calls("outline").length).toBeGreaterThan(before);
+  });
+
+  it("ReviewUpdate relê a contagem sem esperar nova compilação (004, FR-013)", async () => {
+    const { core, root } = await workspace();
+    const before = core.calls("outline").length;
+    core.pushReview({ reason: "changed", open: 1, resolved: 0, ranges: [], warnings: [] });
+    await settle(10);
+    expect(core.calls("outline").length).toBeGreaterThan(before);
+    // Edição que move trechos entre seções também conta.
+    const moved = core.calls("outline").length;
+    core.pushReview({ reason: "anchors_moved", open: 1, resolved: 0, ranges: [], warnings: [] });
+    await settle(10);
+    expect(core.calls("outline").length).toBeGreaterThan(moved);
+    expect(entries(root)).toHaveLength(ITEMS.length);
   });
 
   it("clicar numa seção de .typ incluído abre o arquivo na linha e rola a prévia até ela", async () => {
