@@ -14,6 +14,12 @@ on:
 permissions:
   contents: read
 
+# Sem informação de depuração nos builds de dev e de teste: compila e liga mais rápido e o
+# cache fica bem menor. Backtrace de pânico no CI sai sem número de linha. O perf é release.
+env:
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -95,6 +101,9 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          # Cache de PR não serve a outro PR e enchia a cota de 10 GB, apagando o da main e o
+          # da dev: só a main e a dev gravam; PR restaura o da base.
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}
 
       - if: env.APP == 'true'
         uses: actions/setup-node@v5
@@ -102,12 +111,20 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - name: Ferramentas de auditoria e WebDriver
+      # cargo-deny pronto (binário oficial do projeto, via install-action fixada por SHA) em vez
+      # de compilar a cada execução.
+      - name: cargo-deny
         if: env.APP == 'true'
+        uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+        with:
+          tool: cargo-deny@0.22.3
+
+      # tauri-driver não tem binário oficial: compila do crates.io em versão fixa. O cache do
+      # Rust guarda ~/.cargo/bin, então com ele restaurado o cargo install não recompila.
+      - name: tauri-driver (WebDriver)
+        if: env.APP == 'true' && runner.os != 'macOS'
         shell: bash
-        run: |
-          cargo install cargo-deny --locked
-          if [ "$RUNNER_OS" != "macOS" ]; then cargo install tauri-driver --locked; fi
+        run: cargo install tauri-driver --locked --version 2.2.0
 
       - name: msedgedriver da mesma versão do WebView2 (Windows)
         if: env.APP == 'true' && runner.os == 'Windows'
@@ -211,6 +228,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: perf
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}
 
       - name: Teste de desempenho (release)
         env:
@@ -258,6 +276,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: equivalence
+          save-if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}
 
       - name: typst ${{ env.TYPST_VERSION }} (só neste job)
         shell: bash

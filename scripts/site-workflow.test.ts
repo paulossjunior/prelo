@@ -100,3 +100,33 @@ describe("ci.yml: o app não recompila quando só o site muda", () => {
     expect(script).toMatch(/else\s+echo "app=true"/);
   });
 });
+
+describe("ci.yml: compilação mais rápida sem mudar o que é testado", () => {
+  const ci = load("ci.yml");
+  const allSteps = (): Yaml[] => Object.values(ci.jobs).flatMap((j: Yaml) => j.steps ?? []);
+
+  it("cache do Rust só é gravado em push na main e na dev (PR restaura o da base)", () => {
+    const caches = allSteps().filter((s) => String(s.uses ?? "").startsWith("Swatinem/rust-cache@"));
+    expect(caches).toHaveLength(3);
+    for (const c of caches) {
+      expect(c.with["save-if"]).toBe("${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev' }}");
+    }
+  });
+
+  it("sem informação de depuração nos builds de dev e de teste", () => {
+    expect(ci.env).toMatchObject({ CARGO_PROFILE_DEV_DEBUG: "0", CARGO_PROFILE_TEST_DEBUG: "0" });
+  });
+
+  it("cargo-deny vem pronto, em versão fixa, por ação fixada por SHA; nada de cargo install dele", () => {
+    const deny = allSteps().find((s) => String(s.uses ?? "").startsWith("taiki-e/install-action@"));
+    expect(deny?.uses).toMatch(/^taiki-e\/install-action@[0-9a-f]{40}$/);
+    expect(deny?.with.tool).toMatch(/^cargo-deny@\d+\.\d+\.\d+$/);
+    const runs = allSteps().map((s) => String(s.run ?? "")).join("\n");
+    expect(runs).not.toMatch(/cargo install cargo-deny/);
+  });
+
+  it("tauri-driver em versão fixa: com o cache do Rust restaurado, cargo install não recompila", () => {
+    const runs = allSteps().map((s) => String(s.run ?? "")).join("\n");
+    expect(runs).toMatch(/cargo install tauri-driver --locked --version \d+\.\d+\.\d+/);
+  });
+});
