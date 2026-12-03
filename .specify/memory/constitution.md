@@ -118,6 +118,14 @@ regressão caras; TDD mantém o comportamento especificado verificável desde o 
 - Gitflow: `feature/NNN-nome` sai da `dev` e volta a ela por pull request; a `dev` vai para a
   `main` por pull request quando houver versão a publicar; a tag `vX.Y.Z` na `main` dispara a
   release. `main` e `dev` MUST receber mudanças só por pull request, inclusive do dono.
+- Registro de releases: o repositório MUST manter `CHANGELOG.md` na raiz, com uma seção por
+  versão publicada (`vX.Y.Z` e data, da mais nova para a mais antiga) dizendo, para quem usa, o
+  que ela contém: funcionalidades novas (com a feature `specs/NNN-nome` e o épico), correções,
+  mudanças incompatíveis e limitações conhecidas, com links para as issues e os PRs. A seção
+  "Não lançado" acumula o que já entrou na `dev`. A tag `vX.Y.Z` MUST NOT ser criada sem a
+  seção da versão, e as notas da release no GitHub MUST trazer o texto dessa seção.
+  `docs/release-plan.md` continua sendo o plano (o que cada release vai ter); o `CHANGELOG.md`
+  é o registro (o que cada versão publicada tem).
 - Push MUST acontecer só com a verificação verde, no modo que o destino exige:
   - para a `main` ou de tag: a suíte completa (`npm run verify`), com testes unitários, de
     integração, de segurança, ponta a ponta e auditoria de dependências;
@@ -154,4 +162,4 @@ regressão caras; TDD mantém o comportamento especificado verificável desde o 
   (inbound = outbound), sem CLA nem DCO. `package.json` e `src-tauri/Cargo.toml` MUST declarar
   o mesmo identificador SPDX.
 
-**Version**: 1.5.0 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-12-03
+**Version**: 1.6.0 | **Ratified**: 2026-11-18 | **Last Amended**: 2026-12-03
