@@ -38,8 +38,11 @@ describe("pages.yml: permissões mínimas", () => {
     expect(pages().permissions).toEqual({});
   });
 
-  it("tem um único job, deploy, com contents: read, pages: write e id-token: write", () => {
-    expect(Object.keys(jobs())).toEqual(["deploy"]);
+  it("testa o site (site.yml, só leitura) e só então publica, com contents: read, pages: write e id-token: write", () => {
+    expect(Object.keys(jobs())).toEqual(["test", "deploy"]);
+    expect(jobs().test.uses).toBe("./.github/workflows/site.yml");
+    expect(jobs().test.permissions).toEqual({ contents: "read" });
+    expect(jobs().deploy.needs).toBe("test");
     expect(jobs().deploy.permissions).toEqual({ contents: "read", pages: "write", "id-token": "write" });
   });
 
