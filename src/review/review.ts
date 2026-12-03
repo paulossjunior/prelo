@@ -87,6 +87,12 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
   const panel = mountReviewPanel(aside, {
     ipc,
     onOpenThread: (thread) => void openThread(thread),
+    dialogParent: opts.dialogParent,
+    selection: () => {
+      const editor = opts.editor();
+      if (!editor || !isTypst(editor.path)) return null;
+      return { path: editor.path, ...editor.selection() };
+    },
   });
 
   function show(visible: boolean) {
@@ -188,7 +194,11 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
     const actions = el("div", "ws-modal-actions");
     const close = el("button", "btn", "Fechar");
     close.type = "button";
-    close.addEventListener("click", () => backdrop.remove());
+    close.addEventListener("click", () => {
+      backdrop.remove();
+      // O nome pode ter mudado: as permissões (`can.delete`, dono) dos cartões também.
+      void panel.refresh();
+    });
     backdrop.append(dialog);
     opts.dialogParent.append(backdrop);
     try {

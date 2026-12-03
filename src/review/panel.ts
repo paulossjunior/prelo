@@ -5,13 +5,40 @@
 // Todo texto vindo de `review.json` (trecho, autor, mensagem) entra como `textContent`; nada é
 // interpretado como HTML (FR-014). Menção gravada (`@{nome}` com o nome em `mentions`) aparece
 // destacada como `@nome`.
-import { toIpcError, type Ipc, type Thread, type ThreadMessage, type ThreadStatus } from "../ipc";
+//
+// Apagar e excluir (US3, FR-017 a FR-019) só aparecem quando o núcleo diz que a pessoa pode
+// (`can.delete`, dono); o núcleo confere de novo e recusa o que chegar sem permissão.
+import {
+  toIpcError,
+  type Identity,
+  type Ipc,
+  type Thread,
+  type ThreadMessage,
+  type ThreadStatus,
+} from "../ipc";
 import { mountComposer, type ComposerHandle } from "./composer";
+import { confirmAction } from "./confirm";
 
 export interface ReviewPanelOptions {
-  ipc: Pick<Ipc, "listThreads" | "reply" | "knownNames" | "setThreadStatus">;
+  ipc: Pick<
+    Ipc,
+    | "listThreads"
+    | "reply"
+    | "knownNames"
+    | "setThreadStatus"
+    | "deleteMessage"
+    | "deleteThread"
+    | "deleteResolved"
+    | "reanchorThread"
+    | "getIdentity"
+    | "claimOwnership"
+  >;
   /** Clique no cartão: abrir o arquivo e selecionar o trecho (FR-012). */
   onOpenThread: (thread: Thread) => void;
+  /** Seleção atual do editor, para "Reancorar na seleção" (FR-009). */
+  selection?: () => { path: string; from: number; to: number } | null;
+  /** Onde abrir os diálogos de confirmação; padrão `document.body`. */
+  dialogParent?: HTMLElement;
 }
 
 export interface ReviewPanelHandle {
@@ -108,11 +135,61 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
   list.className = "review-list";
   list.setAttribute("role", "tabpanel");
 
-  element.append(tabs, alert, empty, list);
+  // "Excluir todos os resolvidos": só na aba Resolvidos e só para o dono (ou sem dono ainda).
+  const bulk = doc.createElement("div");
+  bulk.className = "review-bulk";
+  bulk.hidden = true;
+  const deleteResolved = doc.createElement("button");
+  deleteResolved.type = "button";
+  deleteResolved.className = "review-delete-resolved btn sm";
+  deleteResolved.textContent = "Excluir todos os resolvidos";
+
+  element.append(tabs, alert, bulk, empty, list);
   container.append(element);
 
   let active: string | null = null;
+  let identity: Identity | null = null;
   let generation = 0;
+  const dialogParent = () => opts.dialogParent ?? doc.body;
+
+  function showError(err: unknown) {
+    alert.textContent = toIpcError(err).message;
+    alert.hidden = false;
+  }
+
+  /** Chama o núcleo e relê a lista; erro aparece no alerta. */
+  async function act(call: () => Promise<unknown>): Promise<void> {
+    try {
+      await call();
+      await refresh();
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  deleteResolved.addEventListener("click", async () => {
+    if (identity?.owner === null) {
+      const yes = await confirmAction(dialogParent(), {
+        title: "Você é o dono deste projeto?",
+        body: `O projeto ainda não tem dono registrado. Se você confirmar, “${identity.displayName ?? ""}” passa a ser o dono e pode excluir conversas de outras pessoas.`,
+        confirmLabel: "Sou o dono",
+      });
+      if (!yes) return;
+      try {
+        await opts.ipc.claimOwnership();
+      } catch (err) {
+        showError(err);
+        return;
+      }
+    }
+    const yes = await confirmAction(dialogParent(), {
+      title: "Excluir todas as conversas resolvidas?",
+      body: "Todas as conversas da aba Resolvidos serão excluídas, com as respostas. As abertas ficam. Isso não pode ser desfeito.",
+      confirmLabel: "Excluir todas",
+      danger: true,
+    });
+    if (yes) await act(() => opts.ipc.deleteResolved(true));
+  });
   let composers: ComposerHandle[] = [];
 
   function clearComposers() {
@@ -169,6 +246,15 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
       time.dateTime = m.at;
       time.textContent = formatTime(m.at);
       head.append(author, time);
+      if (m.can.delete && !m.deleted) {
+        const del = doc.createElement("button");
+        del.type = "button";
+        del.className = "review-delete-message btn sm";
+        del.textContent = "Apagar";
+        del.title = "Apagar esta mensagem";
+        del.addEventListener("click", () => void act(() => opts.ipc.deleteMessage(thread.id, m.id)));
+        head.append(del);
+      }
       const body = doc.createElement("p");
       body.className = "review-body";
       if (m.deleted) {
@@ -223,6 +309,37 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     const actions = doc.createElement("div");
     actions.className = "review-actions";
     actions.append(replyButton, statusButton);
+    if (thread.detached) {
+      const reanchor = doc.createElement("button");
+      reanchor.type = "button";
+      reanchor.className = "review-reanchor btn sm";
+      reanchor.textContent = "Reancorar na seleção";
+      reanchor.addEventListener("click", () => {
+        const sel = opts.selection?.();
+        if (!sel || sel.from === sel.to) {
+          showError("empty_selection");
+          return;
+        }
+        void act(() => opts.ipc.reanchorThread(thread.id, sel.path, sel.from, sel.to));
+      });
+      actions.append(reanchor);
+    }
+    if (thread.can.delete) {
+      const del = doc.createElement("button");
+      del.type = "button";
+      del.className = "review-delete-thread btn sm";
+      del.textContent = "Excluir conversa";
+      del.addEventListener("click", async () => {
+        const yes = await confirmAction(dialogParent(), {
+          title: "Excluir esta conversa?",
+          body: "A conversa e todas as respostas serão excluídas. Isso não pode ser desfeito.",
+          confirmLabel: "Excluir",
+          danger: true,
+        });
+        if (yes) await act(() => opts.ipc.deleteThread(thread.id, true));
+      });
+      actions.append(del);
+    }
     slot.append(actions);
     li.append(slot);
     return li;
@@ -241,8 +358,22 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     try {
       const threads = await opts.ipc.listThreads(current);
       if (mine !== generation) return;
+      if (current === "resolved") {
+        identity = await opts.ipc.getIdentity().catch(() => null);
+        if (mine !== generation) return;
+      }
       alert.hidden = true;
       render(threads);
+      // Dono, ou ninguém registrado ainda (a pergunta "Você é o dono?" vem no clique).
+      const ownerAction = Boolean(
+        current === "resolved" &&
+          threads.length > 0 &&
+          identity?.displayName &&
+          (identity.isOwner || identity.owner === null),
+      );
+      // Sem permissão o botão nem existe no DOM.
+      bulk.replaceChildren(...(ownerAction ? [deleteResolved] : []));
+      bulk.hidden = !ownerAction;
     } catch (err) {
       if (mine !== generation) return;
       alert.textContent = toIpcError(err).message;
@@ -269,6 +400,9 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     },
     clear() {
       generation++;
+      identity = null;
+      bulk.replaceChildren();
+      bulk.hidden = true;
       resolvedTab.count.textContent = "0";
       active = null;
       alert.hidden = true;

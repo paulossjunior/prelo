@@ -1,4 +1,4 @@
-// T032/T037 (004, US1 e US2): no app de verdade, com a fixture `artigo-basico`, selecionar um
+// T032/T037/T044 (004, US1 a US3): no app de verdade, com a fixture `artigo-basico`, selecionar um
 // trecho, comentar (o nome é pedido antes do primeiro comentário), responder com menção, editar
 // antes do trecho e conferir que a marca continua sobre o mesmo texto; depois resolver (a marca
 // some e a conversa vai para "Resolvidos") e reabrir (a marca volta). O build de teste grava o nome
@@ -109,4 +109,50 @@ describe("comentários (004, US1)", () => {
       timeoutMsg: "a marca não voltou ao trecho depois de reabrir",
     });
   });
+
+  it("com outro nome, apagar e excluir somem da conversa da Ana", async () => {
+    await expect($(".review-card .review-delete-thread")).toBeExisting();
+    await renameTo("Bruno");
+    await browser.waitUntil(async () => !(await $(".review-card .review-delete-thread").isExisting()), {
+      timeout: 10_000,
+      timeoutMsg: "Excluir conversa continuou visível para quem não abriu a conversa",
+    });
+    await expect($(".review-card .review-delete-message")).not.toBeExisting();
+  });
+
+  it("de volta como Ana: excluir pede confirmação; cancelar não exclui", async () => {
+    await renameTo("Ana");
+    await $(".review-card .review-delete-thread").waitForExist({ timeout: 10_000 });
+    await $(".review-card .review-delete-thread").click();
+    const dialog = $("[role='alertdialog']");
+    await dialog.waitForDisplayed({ timeout: 5_000 });
+    await dialog.$("button=Cancelar").click();
+    await expect($("[role='alertdialog']")).not.toBeExisting();
+    await expect($$(".review-card")).toBeElementsArrayOfSize(1);
+
+    await $(".review-card .review-delete-thread").click();
+    await $("[role='alertdialog']").waitForDisplayed({ timeout: 5_000 });
+    await $("[role='alertdialog']").$("button=Excluir").click();
+    await browser.waitUntil(async () => (await $$(".review-card")).length === 0, {
+      timeout: 10_000,
+      timeoutMsg: "a conversa não foi excluída",
+    });
+    await browser.waitUntil(async () => (await $$(".ws-editor .cm-review-mark")).length === 0, {
+      timeout: 10_000,
+      timeoutMsg: "a marca continuou depois de excluir",
+    });
+  });
 });
+
+/** Troca o nome de exibição pelas Preferências. */
+async function renameTo(name: string) {
+  await $("button=Preferências").click();
+  const prefs = $("[role='dialog'][aria-label='Preferências']");
+  await prefs.waitForDisplayed({ timeout: 5_000 });
+  const input = prefs.$("input");
+  await input.waitForDisplayed({ timeout: 5_000 });
+  await input.setValue(name);
+  await prefs.$("button=Salvar").click();
+  await expect(prefs.$("[role='status']")).toHaveText("Nome salvo.", { wait: 5_000 });
+  await prefs.$("button=Fechar").click();
+}

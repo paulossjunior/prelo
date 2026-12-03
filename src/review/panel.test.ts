@@ -39,6 +39,8 @@ function thread(t: Partial<Thread> = {}): Thread {
 }
 
 let panels: ReviewPanelHandle[] = [];
+/** Seleção do editor que o painel vê ("Reancorar na seleção"). */
+let selection: { path: string; from: number; to: number } | null = null;
 
 async function mount(threads: Thread[], extra: Record<string, (a: Record<string, unknown>) => unknown> = {}) {
   const core = fakeCore({
@@ -49,7 +51,7 @@ async function mount(threads: Thread[], extra: Record<string, (a: Record<string,
   const container = document.createElement("div");
   document.body.append(container);
   const onOpenThread = vi.fn();
-  const panel = mountReviewPanel(container, { ipc: core.ipc, onOpenThread });
+  const panel = mountReviewPanel(container, { ipc: core.ipc, onOpenThread, selection: () => selection });
   panels.push(panel);
   await panel.refresh();
   return { core, container, panel, onOpenThread };
@@ -60,6 +62,7 @@ const cards = (c: HTMLElement) => [...c.querySelectorAll<HTMLElement>(".review-c
 afterEach(() => {
   for (const p of panels) p.destroy();
   panels = [];
+  selection = null;
   document.body.replaceChildren();
 });
 
@@ -299,3 +302,141 @@ describe("aba Resolvidos e ações de estado (004, T034; FR-011, FR-015, FR-016)
     expect(cards(container)).toHaveLength(1);
   });
 });
+
+describe("apagar, excluir e reancorar (004, T043; FR-009, FR-017 a FR-019)", () => {
+  const dialog = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+  const dialogButton = (name: RegExp) =>
+    [...(dialog()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) => name.test(b.textContent ?? ""));
+  const me = (name: string | null, owner: string | null) => ({
+    get_identity: () => ({ displayName: name, owner, isOwner: name !== null && name === owner }),
+  });
+
+  it("Apagar só aparece nas mensagens com can.delete e chama delete_message", async () => {
+    const t = thread({
+      messages: [message({ id: "m1", can: { delete: false } }), message({ id: "m2", author: "Bruno", can: { delete: true } })],
+    });
+    const { core, container } = await mount([t], {
+      delete_message: () => ({ ...t, messages: [t.messages[0], { ...t.messages[1], deleted: true, body: "" }] }),
+    });
+    const buttons = [...container.querySelectorAll<HTMLElement>(".review-message")].map(
+      (m) => m.querySelector(".review-delete-message") !== null,
+    );
+    expect(buttons).toEqual([false, true]);
+    container.querySelectorAll<HTMLButtonElement>(".review-delete-message")[0]!.click();
+    await vi.waitFor(() => expect(core.calls("delete_message")).toHaveLength(1));
+    expect(core.calls("delete_message")[0]?.args).toEqual({ threadId: "t1", messageId: "m2" });
+  });
+
+  it("Excluir conversa só com can.delete; cancelar não chama o núcleo", async () => {
+    const { core, container } = await mount([thread({ id: "t1", can: { delete: true } }), thread({ id: "t2" })], {
+      delete_thread: () => ({}),
+    });
+    expect(cards(container).map((c) => c.querySelector(".review-delete-thread") !== null)).toEqual([true, false]);
+    cards(container)[0]!.querySelector<HTMLButtonElement>(".review-delete-thread")!.click();
+    expect(dialog()?.textContent).toContain("Excluir esta conversa");
+    dialogButton(/Cancelar/)!.click();
+    expect(dialog()).toBeNull();
+    await settleUi();
+    expect(core.calls("delete_thread")).toHaveLength(0);
+  });
+
+  it("confirmar a exclusão chama delete_thread com confirm: true", async () => {
+    let threads = [thread({ id: "t1", can: { delete: true } })];
+    const { core, container } = await mount([], {
+      list_threads: () => threads,
+      delete_thread: () => {
+        threads = [];
+        return {};
+      },
+    });
+    cards(container)[0]!.querySelector<HTMLButtonElement>(".review-delete-thread")!.click();
+    dialogButton(/^Excluir/)!.click();
+    await vi.waitFor(() => expect(cards(container)).toHaveLength(0));
+    expect(core.calls("delete_thread")[0]?.args).toEqual({ threadId: "t1", confirm: true });
+  });
+
+  it("Excluir todos os resolvidos só aparece para o dono, na aba Resolvidos", async () => {
+    const resolved = [thread({ id: "r1", status: "resolved", statusBy: "Ana", statusAt: "2026-12-01T10:00:00Z" })];
+    const lists = (a: Record<string, unknown>) => (a.status === "resolved" ? resolved : []);
+    const asBruno = await mount([], { list_threads: lists, ...me("Bruno", "Ana") });
+    tabOf(asBruno.container, /Resolvidos/)!.click();
+    await vi.waitFor(() => expect(cards(asBruno.container)).toHaveLength(1));
+    expect(asBruno.container.querySelector(".review-delete-resolved")).toBeNull();
+
+    const asAna = await mount([], { list_threads: lists, ...me("Ana", "Ana"), delete_resolved: () => ({ deleted: 1 }) });
+    expect(asAna.container.querySelector(".review-delete-resolved")).toBeNull();
+    tabOf(asAna.container, /Resolvidos/)!.click();
+    await vi.waitFor(() => expect(asAna.container.querySelector(".review-delete-resolved")).not.toBeNull());
+    asAna.container.querySelector<HTMLButtonElement>(".review-delete-resolved")!.click();
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain("Excluir todas as conversas resolvidas"));
+    dialogButton(/^Excluir/)!.click();
+    await vi.waitFor(() => expect(asAna.core.calls("delete_resolved")).toHaveLength(1));
+    expect(asAna.core.calls("delete_resolved")[0]?.args).toEqual({ confirm: true });
+  });
+
+  it("sem dono registrado, a primeira ação de dono pergunta \"Você é o dono?\"", async () => {
+    let owner: string | null = null;
+    const resolved = [thread({ id: "r1", status: "resolved", statusBy: "Ana", statusAt: "2026-12-01T10:00:00Z" })];
+    const { core, container } = await mount([], {
+      list_threads: (a) => (a.status === "resolved" ? resolved : []),
+      get_identity: () => ({ displayName: "Ana", owner, isOwner: owner === "Ana" }),
+      claim_ownership: () => {
+        owner = "Ana";
+        return { owner };
+      },
+      delete_resolved: () => ({ deleted: 1 }),
+    });
+    tabOf(container, /Resolvidos/)!.click();
+    await vi.waitFor(() => expect(container.querySelector(".review-delete-resolved")).not.toBeNull());
+    container.querySelector<HTMLButtonElement>(".review-delete-resolved")!.click();
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain("Você é o dono"));
+    dialogButton(/Sou o dono/)!.click();
+    await vi.waitFor(() => expect(core.calls("claim_ownership")).toHaveLength(1));
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain("Excluir todas as conversas resolvidas"));
+    dialogButton(/^Excluir/)!.click();
+    await vi.waitFor(() => expect(core.calls("delete_resolved")).toHaveLength(1));
+  });
+
+  it("recusar a pergunta do dono não registra nem exclui", async () => {
+    const resolved = [thread({ id: "r1", status: "resolved", statusBy: "Ana", statusAt: "2026-12-01T10:00:00Z" })];
+    const { core, container } = await mount([], {
+      list_threads: (a) => (a.status === "resolved" ? resolved : []),
+      ...me("Ana", null),
+    });
+    tabOf(container, /Resolvidos/)!.click();
+    await vi.waitFor(() => expect(container.querySelector(".review-delete-resolved")).not.toBeNull());
+    container.querySelector<HTMLButtonElement>(".review-delete-resolved")!.click();
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    dialogButton(/Cancelar/)!.click();
+    await settleUi();
+    expect(core.calls("claim_ownership")).toHaveLength(0);
+    expect(core.calls("delete_resolved")).toHaveLength(0);
+  });
+
+  it("conversa detached oferece Reancorar na seleção", async () => {
+    const t = thread({ detached: true, range: null });
+    const { core, container } = await mount([t], {
+      reanchor_thread: (a) => ({ ...t, detached: false, range: { from: a.from, to: a.to } }),
+    });
+    const button = container.querySelector<HTMLButtonElement>(".review-reanchor");
+    expect(button?.textContent).toBe("Reancorar na seleção");
+    button!.click();
+    await settleUi();
+    expect(core.calls("reanchor_thread")).toHaveLength(0);
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("Selecione um trecho");
+
+    selection = { path: "main.typ", from: 4, to: 9 };
+    button!.click();
+    await vi.waitFor(() => expect(core.calls("reanchor_thread")).toHaveLength(1));
+    expect(core.calls("reanchor_thread")[0]?.args).toEqual({ threadId: "t1", path: "main.typ", from: 4, to: 9 });
+  });
+
+  it("conversa com trecho não oferece reancorar", async () => {
+    const { container } = await mount([thread()]);
+    expect(container.querySelector(".review-reanchor")).toBeNull();
+  });
+});
+
+const tabOf = (c: HTMLElement, name: RegExp) =>
+  [...c.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => name.test(t.textContent ?? ""));
+const settleUi = () => new Promise((r) => setTimeout(r, 0));

@@ -943,6 +943,69 @@ impl AppState {
         .map_err(|e: &str| e.to_owned())
     }
 
+    /// Roda uma ação de revisão e, se der certo, avisa a interface (`ReviewUpdate` `changed`).
+    fn review_action<T>(
+        &self,
+        f: impl FnOnce(
+            &mut crate::review::ProjectReview,
+            crate::review::Actor<'_>,
+        ) -> Result<T, &'static str>,
+    ) -> Result<T, String> {
+        self.with_review(|review, actor| {
+            let value = f(review, actor)?;
+            Ok((value, review.update("changed")))
+        })?
+        .map(|(value, update)| {
+            self.review.emit(&update);
+            value
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
+    /// `delete_message`: só o autor (FR-017).
+    pub fn delete_message(
+        &self,
+        thread_id: &str,
+        message_id: &str,
+    ) -> Result<crate::review::ThreadView, String> {
+        self.review_action(|r, a| r.delete_message(a, thread_id, message_id))
+    }
+
+    /// `delete_thread`: quem abriu ou o dono, com confirmação (FR-018).
+    pub fn delete_thread(&self, thread_id: &str, confirm: bool) -> Result<(), String> {
+        self.review_action(|r, a| r.delete_thread(a, thread_id, confirm))
+    }
+
+    /// `delete_resolved`: só o dono, com confirmação (FR-019).
+    pub fn delete_resolved(&self, confirm: bool) -> Result<usize, String> {
+        self.review_action(|r, a| r.delete_resolved(a, confirm))
+    }
+
+    /// `reanchor_thread`: âncora nova no trecho dado (FR-009).
+    pub fn reanchor_thread(
+        &self,
+        thread_id: &str,
+        path: &str,
+        from: u32,
+        to: u32,
+    ) -> Result<crate::review::ThreadView, String> {
+        let relative = self.review_path(path)?;
+        self.review_action(|r, a| r.reanchor_thread(a, thread_id, &relative, from, to))
+    }
+
+    /// `claim_ownership` (FR-027): a pessoa local vira dona do projeto aberto, se não há dono.
+    pub fn claim_ownership(&self) -> Result<String, String> {
+        let name = self.display_name();
+        let mut guard = self.lock();
+        let project = guard.as_mut().ok_or(NO_PROJECT)?;
+        let root = project.scope.root().to_owned();
+        let owner =
+            crate::review::identity::claim_ownership(&root, &mut project.record, name.as_deref())?;
+        // As permissões (`can`) mudam: a interface relê as conversas.
+        self.review.emit(&project.review.update("changed"));
+        Ok(owner)
+    }
+
     /// `list_threads` da aba pedida.
     pub fn list_threads(
         &self,
@@ -1797,6 +1860,105 @@ pub fn set_thread_status(
 ) -> Result<crate::review::ThreadView, String> {
     let StatusArgs { thread_id, status } = args(&request)?;
     state.set_thread_status(&thread_id, status.into())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct DeleteMessageArgs {
+    thread_id: String,
+    message_id: String,
+}
+
+/// `confirm` ausente vale `false` (→ `confirmation_required`, contracts/ipc.md).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct DeleteThreadArgs {
+    thread_id: String,
+    #[serde(default)]
+    confirm: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeleteResolvedArgs {
+    #[serde(default)]
+    confirm: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReanchorArgs {
+    thread_id: String,
+    path: String,
+    from: u32,
+    to: u32,
+}
+
+#[derive(Serialize)]
+pub struct Empty {}
+
+#[derive(Serialize)]
+pub struct Deleted {
+    deleted: usize,
+}
+
+#[derive(Serialize)]
+pub struct Owner {
+    owner: String,
+}
+
+/// Apaga uma mensagem da própria pessoa (004, FR-017).
+#[tauri::command(async)]
+pub fn delete_message(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let DeleteMessageArgs {
+        thread_id,
+        message_id,
+    } = args(&request)?;
+    state.delete_message(&thread_id, &message_id)
+}
+
+/// Exclui uma conversa inteira, com confirmação (004, FR-018).
+#[tauri::command(async)]
+pub fn delete_thread(state: State<'_, AppState>, request: Request<'_>) -> Result<Empty, String> {
+    let DeleteThreadArgs { thread_id, confirm } = args(&request)?;
+    state.delete_thread(&thread_id, confirm).map(|()| Empty {})
+}
+
+/// Exclui todas as resolvidas; só o dono, com confirmação (004, FR-019).
+#[tauri::command(async)]
+pub fn delete_resolved(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<Deleted, String> {
+    let DeleteResolvedArgs { confirm } = args(&request)?;
+    state
+        .delete_resolved(confirm)
+        .map(|deleted| Deleted { deleted })
+}
+
+/// Reancora uma conversa no trecho dado (004, FR-009).
+#[tauri::command(async)]
+pub fn reanchor_thread(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let ReanchorArgs {
+        thread_id,
+        path,
+        from,
+        to,
+    } = args(&request)?;
+    state.reanchor_thread(&thread_id, &path, from, to)
+}
+
+/// Registra a pessoa local como dona do projeto, se ainda não há dono (004, FR-027).
+#[tauri::command(async)]
+pub fn claim_ownership(state: State<'_, AppState>, request: Request<'_>) -> Result<Owner, String> {
+    no_args(&request)?;
+    state.claim_ownership().map(|owner| Owner { owner })
 }
 
 /// Conversas abertas ou resolvidas (004, FR-010/FR-016).

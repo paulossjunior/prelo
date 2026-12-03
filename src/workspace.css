@@ -493,3 +493,7 @@ button.pb-item:hover { background: var(--accent-soft); }
 .ws-review-warn[hidden] { display: none; }
 .review-status { margin: 4px 0 0; font-size: 11.5px; color: var(--muted); }
 .review-actions { display: flex; gap: 6px; }
+.btn.primary.danger { background: var(--del); border-color: var(--del); }
+.review-bulk { display: flex; justify-content: flex-end; }
+.review-bulk[hidden] { display: none; }
+.review-message-head .review-delete-message { margin-left: auto; padding: 0 6px; font-size: 11px; }

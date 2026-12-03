@@ -1068,4 +1068,16 @@ describe("comentários (004, T031)", () => {
     button(dialog!, /Fechar/)!.click();
     expect(root.querySelector("[role='dialog'][aria-label='Preferências']")).toBeNull();
   });
+
+  it("fechar Preferências relê o painel (permissões mudam com o nome)", async () => {
+    const { core, root, ws } = reviewSetup();
+    await ws.ready;
+    await ws.showProject(INFO);
+    const listed = core.calls("list_threads").length;
+    button(root, /Preferências/)!.click();
+    await settle();
+    button(lastDialog(root)!, /Fechar/)!.click();
+    await settle();
+    expect(core.calls("list_threads").length).toBeGreaterThan(listed);
+  });
 });
