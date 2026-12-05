@@ -155,9 +155,16 @@ jobs:
       - name: Checksums (SHA256SUMS.txt)
         run: node scripts/release-artifacts.mjs sums release-files
 
-      # TAG já passou pelo formato estrito vX.Y.Z no preflight: seguro no sed.
+      # Notas: primeiro o que a versão contém (seção do CHANGELOG.md, constituição "Registro de
+      # releases"), depois instaladores e checksums. TAG já passou pelo formato estrito vX.Y.Z
+      # no preflight: seguro no sed.
       - name: Notas do rascunho
-        run: sed "s/{{VERSION}}/${TAG#v}/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+        run: |
+          {
+            node scripts/release-check.mjs notes "$TAG"
+            echo
+            sed "s/{{VERSION}}/${TAG#v}/g" .github/release-notes.md
+          } > "$RUNNER_TEMP/notes.md"
 
       - name: Release ainda não existe (FR-013)
         run: |

@@ -252,6 +252,13 @@ describe("release.yml: checksums e notas no publish", () => {
     expect(create()).toContain('--notes-file "$RUNNER_TEMP/notes.md"');
     expect(create()).not.toMatch(/--notes /);
   });
+
+  it("as notas começam pela seção da versão no CHANGELOG.md (constituição, Registro de releases)", () => {
+    const run = runOf(steps("publish")[index(/\.github\/release-notes\.md/)]);
+    const changelog = run.indexOf('node scripts/release-check.mjs notes "$TAG"');
+    expect(changelog).toBeGreaterThanOrEqual(0);
+    expect(changelog).toBeLessThan(run.indexOf(".github/release-notes.md"));
+  });
 });
 
 describe(".github/release-notes.md", () => {

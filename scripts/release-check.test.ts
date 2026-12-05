@@ -1,12 +1,20 @@
 // Pré-checagem da release (spec 002, contracts/release-scripts.md, data-model.md):
 // formato da tag, commit na main, versões declaradas e arquivo de licença.
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkRelease, findLicense, isOnMain, parseTag, readVersions, versionMismatches } from "./release-check.mjs";
+import {
+  changelogSection,
+  checkRelease,
+  findLicense,
+  isOnMain,
+  parseTag,
+  readVersions,
+  versionMismatches,
+} from "./release-check.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./release-check.mjs", import.meta.url));
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -30,10 +38,14 @@ interface Project {
   conf?: string;
   cargo?: string;
   license?: Record<string, string>;
+  /** Texto do CHANGELOG.md; `null` = sem o arquivo. Padrão: seção da 1.2.3. */
+  changelog?: string | null;
 }
 
+const CHANGELOG = "# Registro de releases\n\n## Não lançado\n\n- nada\n\n## 1.2.3 — 2026-01-01\n\n- Exportar o PDF.\n\n## 1.2.2 — 2025-12-01\n\n- Antiga.\n";
+
 /** Projeto com os três arquivos de versão e, por padrão, LICENSE-MIT e LICENSE-APACHE. */
-function project({ pkg = "1.2.3", conf = "1.2.3", cargo = "1.2.3", license }: Project = {}) {
+function project({ pkg = "1.2.3", conf = "1.2.3", cargo = "1.2.3", license, changelog = CHANGELOG }: Project = {}) {
   const root = tempDir();
   mkdirSync(join(root, "src-tauri"));
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "prelo", version: pkg }, null, 2));
@@ -45,6 +57,7 @@ function project({ pkg = "1.2.3", conf = "1.2.3", cargo = "1.2.3", license }: Pr
   for (const [name, text] of Object.entries(license ?? { "LICENSE-MIT": "MIT", "LICENSE-APACHE": "Apache" })) {
     writeFileSync(join(root, name), text);
   }
+  if (changelog !== null) writeFileSync(join(root, "CHANGELOG.md"), changelog);
   return root;
 }
 
@@ -173,6 +186,26 @@ describe("isOnMain", () => {
   });
 });
 
+describe("changelogSection (constituição, Registro de releases)", () => {
+  it("devolve o corpo da seção da versão, até a próxima seção", () => {
+    expect(changelogSection(CHANGELOG, "1.2.3")).toBe("- Exportar o PDF.");
+    expect(changelogSection(CHANGELOG, "1.2.2")).toBe("- Antiga.");
+  });
+
+  it("não confunde 1.2.3 com 1.2.30 nem com texto no meio do título", () => {
+    const text = "## 1.2.30 — 2026-02-01\n\n- outra\n\n## Notas da 1.2.3\n\n- não é seção da versão\n";
+    expect(changelogSection(text, "1.2.3")).toBeNull();
+  });
+
+  it("seção sem conteúdo conta como ausente", () => {
+    expect(changelogSection("## 1.2.3 — 2026-01-01\n\n## 1.2.2\n\n- x\n", "1.2.3")).toBeNull();
+  });
+
+  it("aceita o título só com a versão e fim de linha CRLF", () => {
+    expect(changelogSection("## 1.2.3\r\n\r\n- a\r\n", "1.2.3")).toBe("- a");
+  });
+});
+
 describe("checkRelease", () => {
   it("tudo certo: nenhuma mensagem", () => {
     const { root, onMain } = repo();
@@ -200,6 +233,25 @@ describe("checkRelease", () => {
       "release: src-tauri/tauri.conf.json declara versão 1.2.2, mas a tag é v1.2.3",
       "release: src-tauri/Cargo.toml declara versão 1.2.2, mas a tag é v1.2.3",
     ]);
+  });
+
+  it("sem a seção da versão no CHANGELOG.md", () => {
+    const { root, onMain } = repo({ changelog: "## 1.2.2 — 2025-12-01\n\n- Antiga.\n" });
+    expect(checkRelease({ tag: "v1.2.3", root, commit: onMain })).toEqual([
+      "release: CHANGELOG.md não tem a seção da versão 1.2.3; registre o que ela contém antes da tag",
+    ]);
+  });
+
+  it("sem CHANGELOG.md", () => {
+    const { root, onMain } = repo({ changelog: null });
+    expect(checkRelease({ tag: "v1.2.3", root, commit: onMain })).toEqual([
+      "release: CHANGELOG.md não tem a seção da versão 1.2.3; registre o que ela contém antes da tag",
+    ]);
+  });
+
+  it("o CHANGELOG.md do Prelo tem a seção das versões já com tag", () => {
+    const text = readFileSync(join(repoRoot, "CHANGELOG.md"), "utf8");
+    for (const v of ["1.0.0", "0.1.0"]) expect(changelogSection(text, v), v).not.toBeNull();
   });
 
   it("sem licença", () => {
@@ -235,6 +287,20 @@ describe("CLI", { timeout: 30_000 }, () => {
     const r = cli(root, "v1.2.3");
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("não pertence à main");
+  });
+
+  it("notes <tag> imprime a seção do CHANGELOG.md e sai com 0", () => {
+    const { root } = repo();
+    const r = cli(root, "notes", "v1.2.3");
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout.trim()).toBe("- Exportar o PDF.");
+  });
+
+  it("notes sem a seção sai com 1", () => {
+    const { root } = repo();
+    const r = cli(root, "notes", "v9.9.9");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("CHANGELOG.md não tem a seção da versão 9.9.9");
   });
 
   it("sai com 1 sem argumento", () => {
