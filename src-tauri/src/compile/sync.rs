@@ -21,9 +21,9 @@ use tinymist_world::vfs::{WorkspaceResolution, WorkspaceResolver};
 use tinymist_world::CompilerWorld;
 use typst::foundations::{NativeElement, StyleChain};
 use typst::introspection::{Introspector, PagedPosition};
-use typst::layout::{Abs, Point};
+use typst::layout::{Abs, Frame, FrameItem, Point};
 use typst::model::HeadingElem;
-use typst::syntax::{FileId, Source, Span, VirtualPath};
+use typst::syntax::{FileId, LinkedNode, Side, Source, Span, SyntaxKind, VirtualPath};
 use typst::{World, WorldExt};
 use typst_ide::Jump;
 use typst_layout::PagedDocument;
@@ -95,6 +95,31 @@ fn position(world: &CompilerWorld<PreloFeat>, id: FileId, offset: usize) -> Opti
 }
 
 /// Ponto da prévia no formato do contrato.
+/// Ponto do primeiro glifo de `span` que cobre o deslocamento `delta` do nó (ou o primeiro
+/// depois dele, quando o caractere não tem glifo próprio, como um espaço no fim da linha).
+fn glyph_at(frame: &Frame, span: Span, delta: u16) -> Option<Point> {
+    for &(mut pos, ref item) in frame.items() {
+        match item {
+            FrameItem::Group(group) => {
+                if let Some(point) = glyph_at(&group.frame, span, delta) {
+                    return Some(pos + point.transform(group.transform));
+                }
+            }
+            FrameItem::Text(text) => {
+                for glyph in &text.glyphs {
+                    let len = u16::try_from(glyph.range().len()).unwrap_or(u16::MAX);
+                    if glyph.span.0 == span && glyph.span.1.saturating_add(len) > delta {
+                        return Some(pos);
+                    }
+                    pos.x += glyph.x_advance.at(text.size);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 fn target(pos: &PagedPosition) -> JumpTarget {
     JumpTarget {
         page: pos.page.get() - 1,
@@ -145,6 +170,36 @@ impl Synced {
             .iter()
             .map(target)
             .collect()
+    }
+
+    /// Ponto exato do caractere em `offset` (UTF-16) de `path`: o glifo daquele caractere, não
+    /// só o começo do nó de texto como em [`Synced::jump_from_cursor`] (PDF com comentários,
+    /// 004 US5). Sem glifo exato (ex.: dentro de código), cai no ponto do nó; `None` se o
+    /// texto não aparece no documento.
+    pub fn position_of(&self, path: &str, offset: usize) -> Option<JumpTarget> {
+        let source = self.source(path)?;
+        let lines = source.lines();
+        let cursor = lines.utf16_to_byte(offset.min(lines.len_utf16()))?;
+        let root = LinkedNode::new(source.root());
+        let is_text = |n: &LinkedNode| matches!(n.kind(), SyntaxKind::Text | SyntaxKind::MathText);
+        let node = root
+            .leaf_at(cursor, Side::After)
+            .filter(is_text)
+            .or_else(|| root.leaf_at(cursor, Side::Before).filter(is_text));
+        if let Some(node) = node {
+            let delta = cursor.saturating_sub(node.offset());
+            let delta = u16::try_from(delta).unwrap_or(u16::MAX);
+            for (i, page) in self.document.pages().iter().enumerate() {
+                if let Some(point) = glyph_at(&page.frame, node.span(), delta) {
+                    return Some(JumpTarget {
+                        page: i,
+                        x_pt: point.x.to_pt(),
+                        y_pt: point.y.to_pt(),
+                    });
+                }
+            }
+        }
+        self.jump_from_cursor(path, offset).into_iter().next()
     }
 
     /// Fonte de `path` no instantâneo.

@@ -1415,6 +1415,66 @@ impl AppState {
         crate::compile::export::export(&source, path)
     }
 
+    /// Documento do PDF com comentários (US5, FR-028): a última prévia `Ok` com as conversas
+    /// abertas e não destacadas na margem. Recusa como o PDF final (FR-029).
+    pub fn pdf_with_comments_document(&self) -> Result<PagedDocument, ExportError> {
+        Ok(self.pdf_with_comments()?.1)
+    }
+
+    /// Grava o PDF com comentários em `path` (o caminho do diálogo nativo; nunca vem da
+    /// interface). Não altera `.typ`, `.prelo/` nem o PDF final (FR-029).
+    pub fn export_pdf_with_comments(&self, path: &Path) -> Result<Exported, ExportError> {
+        let (compile_id, document) = self.pdf_with_comments()?;
+        let bytes = crate::compile::export::pdf(&document).map_err(ExportError::CompileErrors)?;
+        crate::fs::save::write_atomic(path, &bytes).map_err(|e| {
+            eprintln!("prelo: falha ao gravar o PDF com comentários: {e}");
+            ExportError::WriteFailed
+        })?;
+        Ok(Exported { compile_id })
+    }
+
+    /// Passagens 1 e 2 de `review::pdf` sobre a última prévia `Ok`.
+    fn pdf_with_comments(&self) -> Result<(u64, PagedDocument), ExportError> {
+        use crate::review::pdf::{Note, NoteMessage};
+        let (source, _, _) = self.export_source()?;
+        let threads = self
+            .with_review(|review, actor| {
+                review.list_threads(actor, crate::review::file::Status::Open)
+            })
+            .map_err(|_| ExportError::NoProject)?;
+        let synced = self.preview.synced();
+        let notes = threads
+            .into_iter()
+            .filter(|t| !t.detached)
+            .filter_map(|t| {
+                let range = t.range?;
+                let at = synced
+                    .as_ref()
+                    .and_then(|s| s.position_of(&t.path, range.from as usize))
+                    .map(|j| (j.page, j.x_pt, j.y_pt));
+                Some(Note {
+                    at,
+                    quote: t.quote,
+                    messages: t
+                        .messages
+                        .into_iter()
+                        .map(|m| NoteMessage {
+                            author: m.author,
+                            at: m.at,
+                            body: m.body,
+                            deleted: m.deleted,
+                        })
+                        .collect(),
+                })
+            })
+            .collect();
+        let pdf =
+            crate::compile::export::pdf(&source.document).map_err(ExportError::CompileErrors)?;
+        let document = crate::review::pdf::compose(&source.document, pdf, notes)
+            .map_err(ExportError::CompileErrors)?;
+        Ok((source.compile_id, document))
+    }
+
     /// Versões embutida e registrada (contracts/ipc.md `compiler_info`).
     pub fn compiler_info(&self) -> CompilerInfo {
         CompilerInfo {

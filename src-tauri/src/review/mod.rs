@@ -6,6 +6,7 @@ pub mod crdt;
 pub mod file;
 pub mod identity;
 pub mod outline;
+pub mod pdf;
 pub mod reconcile;
 
 use serde::Serialize;

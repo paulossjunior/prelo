@@ -203,3 +203,92 @@ describe("versão diferente (FR-012)", () => {
     expect(exportButton(root)!.disabled).toBe(false);
   });
 });
+
+describe("ação Exportar PDF com comentários (004, US5; FR-028, FR-029)", () => {
+  const commentsButton = (root: ParentNode) =>
+    [...root.querySelectorAll<HTMLButtonElement>("button")].find(
+      (b) => b.textContent === "Exportar PDF com comentários",
+    );
+
+  it("fica na barra de cima, ao lado de Exportar PDF, como ação secundária", async () => {
+    const { root, ws } = setup();
+    await ws.ready;
+    const b = commentsButton(root);
+    expect(b).toBeDefined();
+    expect(b!.closest(".ws-top")).not.toBeNull();
+    expect(b!.classList.contains("primary")).toBe(false);
+    expect(exportButton(root)!.nextElementSibling).toBe(b);
+  });
+
+  it("desativada como Exportar PDF: sem projeto, antes da prévia e com versão diferente", async () => {
+    const { root, ws } = setup();
+    await ws.ready;
+    expect(commentsButton(root)!.disabled).toBe(true);
+    await ws.showProject(INFO);
+    expect(commentsButton(root)!.disabled).toBe(true);
+    const other = await opened(MISMATCH);
+    expect(commentsButton(other.root)!.disabled).toBe(true);
+    expect(commentsButton(other.root)!.title).toMatch(/versão/i);
+  });
+
+  it("chama export_pdf_with_comments_dialog sem argumentos e avisa onde gravou", async () => {
+    const { core, root } = await opened(INFO, {
+      export_pdf_with_comments_dialog: () => ({ path: "/Users/ana/artigo-comentarios.pdf" }),
+    });
+    core.push(update());
+    await settle();
+    commentsButton(root)!.click();
+    await settle();
+    expect(core.calls("export_pdf_with_comments_dialog")).toHaveLength(1);
+    expect(core.calls("export_pdf_with_comments_dialog")[0]!.args).toEqual({});
+    expect(core.calls("export_pdf_dialog")).toHaveLength(0);
+    expect(root.querySelector(".ws-export-status")?.textContent).toBe(
+      "PDF com comentários exportado em /Users/ana/artigo-comentarios.pdf",
+    );
+  });
+
+  it("cancelar não mostra nada; enquanto exporta as duas ações ficam desativadas", async () => {
+    let resolve!: (v: unknown) => void;
+    const pending = new Promise((r) => (resolve = r));
+    const { core, root } = await opened(INFO, { export_pdf_with_comments_dialog: () => pending });
+    core.push(update());
+    await settle();
+    commentsButton(root)!.click();
+    await settle();
+    expect(commentsButton(root)!.disabled).toBe(true);
+    expect(exportButton(root)!.disabled).toBe(true);
+    resolve(null);
+    await settle();
+    expect(root.querySelector(".ws-export-status")?.textContent ?? "").toBe("");
+    expect(commentsButton(root)!.disabled).toBe(false);
+  });
+
+  it("compile_errors mostra a mesma lista de erros do PDF final", async () => {
+    const { core, root } = await opened(INFO, {
+      export_pdf_with_comments_dialog: () => {
+        throw { code: "compile_errors", diagnostics: ERRORS };
+      },
+    });
+    core.push(update());
+    await settle();
+    commentsButton(root)!.click();
+    await settle();
+    const list = root.querySelector(".ws-export-errors")!;
+    expect(list.hasAttribute("hidden")).toBe(false);
+    const items = [...list.querySelectorAll("li")].map((li) => li.textContent);
+    expect(items).toEqual(["main.typ:12: unknown variable: x", "capitulos/metodo.typ:4: expected expression"]);
+  });
+
+  it("outro erro do núcleo vira mensagem", async () => {
+    const { core, root } = await opened(INFO, {
+      export_pdf_with_comments_dialog: () => {
+        throw "write_failed";
+      },
+    });
+    core.push(update());
+    await settle();
+    commentsButton(root)!.click();
+    await settle();
+    expect(root.querySelector(".ws-message")?.textContent).toContain("Não foi possível gravar");
+  });
+});

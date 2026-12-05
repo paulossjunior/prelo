@@ -2,6 +2,8 @@
 // O núcleo confere o projeto, mostra o diálogo nativo de salvar e grava o PDF da última prévia
 // `Ok`; a interface só chama `export_pdf_dialog` (sem argumentos: o caminho nunca passa por
 // aqui) e mostra o resultado: onde gravou, ou a lista de erros que impedem a compilação.
+// "Exportar PDF com comentários" (004, US5) chama `export_pdf_with_comments_dialog` do mesmo
+// jeito, com as mesmas recusas e a mesma lista de erros.
 import { errorMessage, toIpcError, type Diagnostic, type Ipc, type IpcError, type PreviewUpdate, type ProjectInfo } from "./ipc";
 
 const COMPILE_ERRORS = "compile_errors";
@@ -16,6 +18,8 @@ export interface ExportOptions {
 export interface ExportHandle {
   /** Botão "Exportar PDF" (barra de cima). */
   readonly button: HTMLButtonElement;
+  /** Botão "Exportar PDF com comentários" (barra de cima, logo depois de `button`). */
+  readonly commentsButton: HTMLButtonElement;
   /** Lista de erros da recusa (abaixo da barra). */
   readonly errors: HTMLElement;
   /** Onde o último PDF foi gravado (barra de status). */
@@ -27,6 +31,7 @@ export interface ExportHandle {
   /** Cada `PreviewUpdate`: libera a ação e, sem erro, tira a lista da recusa anterior. */
   update(u: PreviewUpdate): void;
   run(): Promise<void>;
+  runWithComments(): Promise<void>;
 }
 
 /** "arquivo:linha: mensagem" (só o que houver). */
@@ -40,6 +45,11 @@ export function mountExport(opts: ExportOptions): ExportHandle {
   button.type = "button";
   button.className = "btn primary";
   button.textContent = "Exportar PDF";
+
+  const commentsButton = document.createElement("button");
+  commentsButton.type = "button";
+  commentsButton.className = "btn";
+  commentsButton.textContent = "Exportar PDF com comentários";
 
   const errors = document.createElement("div");
   errors.className = "ws-message ws-export-errors";
@@ -56,14 +66,18 @@ export function mountExport(opts: ExportOptions): ExportHandle {
 
   function refresh() {
     const mismatch = info?.warnings.includes(VERSION_MISMATCH) ?? false;
-    button.disabled = busy || !info || mismatch || !compiled;
-    button.title = !info
+    const disabled = busy || !info || mismatch || !compiled;
+    const blocked = !info
       ? "Abra um projeto para exportar o PDF."
       : mismatch
         ? "Atualize a versão do Typst do projeto para exportar o PDF."
         : !compiled
           ? "Aguardando a primeira compilação."
-          : "Exportar o PDF do documento";
+          : null;
+    button.disabled = disabled;
+    button.title = blocked ?? "Exportar o PDF do documento";
+    commentsButton.disabled = disabled;
+    commentsButton.title = blocked ?? "Exportar o PDF com as conversas abertas na margem";
   }
 
   function showErrors(list: Diagnostic[] | null) {
@@ -84,15 +98,15 @@ export function mountExport(opts: ExportOptions): ExportHandle {
     errors.hidden = false;
   }
 
-  async function run() {
+  async function exportWith(dialog: () => Promise<{ path: string } | null>, done: string) {
     if (button.disabled) return;
     busy = true;
     refresh();
     status.textContent = "";
     try {
-      const result = await opts.ipc.exportPdfDialog();
+      const result = await dialog();
       showErrors(null);
-      if (result) status.textContent = `PDF exportado em ${result.path}`;
+      if (result) status.textContent = `${done} em ${result.path}`;
     } catch (raw) {
       const err = toIpcError(raw);
       if (err.code === COMPILE_ERRORS) {
@@ -107,11 +121,17 @@ export function mountExport(opts: ExportOptions): ExportHandle {
     }
   }
 
+  const run = () => exportWith(() => opts.ipc.exportPdfDialog(), "PDF exportado");
+  const runWithComments = () =>
+    exportWith(() => opts.ipc.exportPdfWithCommentsDialog(), "PDF com comentários exportado");
+
   button.addEventListener("click", () => void run());
+  commentsButton.addEventListener("click", () => void runWithComments());
   refresh();
 
   return {
     button,
+    commentsButton,
     errors,
     status,
     setProject(next) {
@@ -130,5 +150,6 @@ export function mountExport(opts: ExportOptions): ExportHandle {
       refresh();
     },
     run,
+    runWithComments,
   };
 }

@@ -83,7 +83,8 @@ pub fn configure_with_state<R: Runtime>(
             commands::decide_plugin,
             commands::redownload_package,
             commands::copy_into_project,
-            compile::export::export_pdf_dialog
+            compile::export::export_pdf_dialog,
+            compile::export::export_pdf_with_comments_dialog
         ])
 }
 
@@ -142,6 +143,7 @@ pub fn configure_with_state<R: Runtime>(
             commands::redownload_package,
             commands::copy_into_project,
             compile::export::export_pdf_dialog,
+            compile::export::export_pdf_with_comments_dialog,
             self_test::self_test_report,
             self_test::self_test_open_project,
             self_test::self_test_write_external,
