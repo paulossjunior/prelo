@@ -91,6 +91,7 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
   const panel = mountReviewPanel(aside, {
     ipc,
     onOpenThread: (thread) => void openThread(thread),
+    onSent: () => opts.editor()?.view.focus(),
     dialogParent: opts.dialogParent,
     selection: () => {
       const editor = opts.editor();
@@ -196,6 +197,7 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
         const range = now.from < now.to ? now : selected;
         const thread = await ipc.createThread(path, range.from, range.to, body);
         closeDraft();
+        opts.editor()?.view.focus();
         await panel.refresh();
         setActive(thread.id);
       },

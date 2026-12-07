@@ -39,7 +39,12 @@ export interface ReviewPanelOptions {
   selection?: () => { path: string; from: number; to: number } | null;
   /** Onde abrir os diálogos de confirmação; padrão `document.body`. */
   dialogParent?: HTMLElement;
+  /** Resposta enviada: quem monta o painel devolve o foco ao editor (T055). */
+  onSent?: () => void;
 }
+
+/** Sufixo único dos ids das abas e da lista (pode haver mais de um painel nos testes). */
+let panelSeq = 0;
 
 export interface ReviewPanelHandle {
   readonly element: HTMLElement;
@@ -93,15 +98,21 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
   element.className = "review-panel";
   element.setAttribute("aria-label", "Revisão");
 
+  const seq = ++panelSeq;
+  const listId = `review-list-${seq}`;
   const tabs = doc.createElement("div");
   tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Conversas");
   tabs.className = "review-tabs";
   function makeTab(label: string, status: ThreadStatus) {
     const button = doc.createElement("button");
     button.type = "button";
     button.className = "review-tab";
+    button.id = `review-tab-${status}-${seq}`;
     button.setAttribute("role", "tab");
+    button.setAttribute("aria-controls", listId);
     button.setAttribute("aria-selected", String(status === "open"));
+    button.tabIndex = status === "open" ? 0 : -1;
     const count = doc.createElement("span");
     count.className = "review-count";
     count.textContent = "0";
@@ -115,6 +126,25 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
   let current: ThreadStatus = "open";
   const openTab = makeTab("Abertos", "open");
   const resolvedTab = makeTab("Resolvidos", "resolved");
+  // Padrão de abas da WAI-ARIA: setas, Home e End movem o foco e trocam de aba.
+  tabs.addEventListener("keydown", (e) => {
+    const order: ThreadStatus[] = ["open", "resolved"];
+    const i = order.indexOf(current);
+    const target: ThreadStatus | null =
+      e.key === "ArrowRight" || e.key === "ArrowDown"
+        ? order[(i + 1) % order.length]!
+        : e.key === "ArrowLeft" || e.key === "ArrowUp"
+          ? order[(i - 1 + order.length) % order.length]!
+          : e.key === "Home"
+            ? order[0]!
+            : e.key === "End"
+              ? order[order.length - 1]!
+              : null;
+    if (!target) return;
+    e.preventDefault();
+    (target === "open" ? openTab : resolvedTab).button.focus();
+    if (target !== current) void showTab(target);
+  });
 
   const alert = doc.createElement("p");
   alert.className = "ws-field-error";
@@ -130,6 +160,8 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
   const list = doc.createElement("ol");
   list.className = "review-list";
   list.setAttribute("role", "tabpanel");
+  list.id = listId;
+  list.setAttribute("aria-labelledby", openTab.button.id);
 
   // "Excluir todos os resolvidos": só na aba Resolvidos e só para o dono (ou sem dono ainda).
   const bulk = doc.createElement("div");
@@ -204,6 +236,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     quote.type = "button";
     quote.className = "review-quote";
     quote.title = `${thread.path} — ir ao trecho`;
+    quote.setAttribute("aria-label", `Ir ao trecho “${thread.quote}” em ${thread.path}`);
     quote.textContent = thread.quote;
     quote.addEventListener("click", () => opts.onOpenThread(thread));
     li.append(quote);
@@ -248,6 +281,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
         del.className = "review-delete-message btn sm";
         del.textContent = "Apagar";
         del.title = "Apagar esta mensagem";
+        del.setAttribute("aria-label", `Apagar a mensagem de ${m.author}`);
         del.addEventListener("click", () => void act(() => opts.ipc.deleteMessage(thread.id, m.id)));
         head.append(del);
       }
@@ -270,6 +304,8 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     replyButton.type = "button";
     replyButton.className = "review-reply-open btn sm";
     replyButton.textContent = "Responder";
+    const about = `a conversa sobre “${thread.quote.slice(0, 60)}”`;
+    replyButton.setAttribute("aria-label", `Responder à conversa sobre “${thread.quote.slice(0, 60)}”`);
     replyButton.addEventListener("click", () => {
       actions.hidden = true;
       const composer = mountComposer(slot, {
@@ -279,6 +315,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
         knownNames: () => opts.ipc.knownNames(),
         submit: async (text) => {
           await opts.ipc.reply(thread.id, text);
+          opts.onSent?.();
           void refresh();
         },
       });
@@ -291,6 +328,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
     statusButton.type = "button";
     statusButton.className = `${next === "resolved" ? "review-resolve" : "review-reopen"} btn sm`;
     statusButton.textContent = next === "resolved" ? "Resolver" : "Reabrir";
+    statusButton.setAttribute("aria-label", `${statusButton.textContent} ${about}`);
     statusButton.addEventListener("click", async () => {
       statusButton.disabled = true;
       try {
@@ -310,6 +348,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
       reanchor.type = "button";
       reanchor.className = "review-reanchor btn sm";
       reanchor.textContent = "Reancorar na seleção";
+      reanchor.setAttribute("aria-label", `Reancorar ${about} na seleção`);
       reanchor.addEventListener("click", () => {
         const sel = opts.selection?.();
         if (!sel || sel.from === sel.to) {
@@ -325,6 +364,7 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
       del.type = "button";
       del.className = "review-delete-thread btn sm";
       del.textContent = "Excluir conversa";
+      del.setAttribute("aria-label", `Excluir ${about}`);
       del.addEventListener("click", async () => {
         const yes = await confirmAction(dialogParent(), {
           title: "Excluir esta conversa?",
@@ -353,8 +393,14 @@ export function mountReviewPanel(container: HTMLElement, opts: ReviewPanelOption
   async function showTab(status: ThreadStatus): Promise<void> {
     if (current !== status) {
       current = status;
-      openTab.button.setAttribute("aria-selected", String(status === "open"));
-      resolvedTab.button.setAttribute("aria-selected", String(status === "resolved"));
+      for (const [tab, s] of [
+        [openTab, "open"],
+        [resolvedTab, "resolved"],
+      ] as const) {
+        tab.button.setAttribute("aria-selected", String(status === s));
+        tab.button.tabIndex = status === s ? 0 : -1;
+      }
+      list.setAttribute("aria-labelledby", (status === "open" ? openTab : resolvedTab).button.id);
       list.replaceChildren();
       clearComposers();
     }
