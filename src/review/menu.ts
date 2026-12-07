@@ -15,6 +15,8 @@ export interface ReviewMenuOptions {
   /** Há trecho selecionado num `.typ`? */
   canComment: () => boolean;
   comment: () => void;
+  /** "Exportar PDF com comentários…" (US5): pode agora? e a ação. Sem isso, o item não aparece. */
+  exportWithComments?: { can: () => boolean; run: () => void };
 }
 
 export interface ReviewMenuHandle {
@@ -76,6 +78,14 @@ export function mountReviewMenu(doc: Document, opts: ReviewMenuOptions): ReviewM
   list.append(separator);
   const openItem = option("menuitem", "Conversas abertas (0)");
   const resolvedItem = option("menuitem", "Conversas resolvidas (0)");
+  let exportItem: { b: HTMLButtonElement } | null = null;
+  if (opts.exportWithComments) {
+    const sep = doc.createElement("div");
+    sep.setAttribute("role", "separator");
+    sep.className = "ws-menu-sep";
+    list.append(sep);
+    exportItem = option("menuitem", "Exportar PDF com comentários…");
+  }
   element.append(button, list);
 
   const items = () => [...list.querySelectorAll<HTMLButtonElement>("[role^='menuitem']")].filter((b) => !b.disabled);
@@ -83,6 +93,7 @@ export function mountReviewMenu(doc: Document, opts: ReviewMenuOptions): ReviewM
   function open() {
     toggle.b.setAttribute("aria-checked", String(opts.shown()));
     comment.b.disabled = !opts.canComment();
+    if (exportItem) exportItem.b.disabled = !opts.exportWithComments!.can();
     list.hidden = false;
     button.setAttribute("aria-expanded", "true");
     doc.addEventListener("mousedown", onOutside, true);
@@ -111,6 +122,7 @@ export function mountReviewMenu(doc: Document, opts: ReviewMenuOptions): ReviewM
   comment.b.addEventListener("click", () => choose(opts.comment));
   openItem.b.addEventListener("click", () => choose(() => opts.showTab("open")));
   resolvedItem.b.addEventListener("click", () => choose(() => opts.showTab("resolved")));
+  exportItem?.b.addEventListener("click", () => choose(() => opts.exportWithComments!.run()));
 
   list.addEventListener("keydown", (event) => {
     const all = items();

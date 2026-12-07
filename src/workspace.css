@@ -244,6 +244,9 @@ body { background: var(--bg); color: var(--fg); font: 13px/1.5 var(--f-body); }
 #app { height: 100%; }
 .ws {
   height: 100%; display: grid; grid-template-rows: auto auto auto auto minmax(0, 1fr) auto auto;
+  /* Coluna do tamanho da janela: sem isso, a barra mais larga (topo ou status) esticava todas
+     as linhas e a janela rolava na horizontal (achado 1 do QA, T058). */
+  grid-template-columns: minmax(0, 1fr);
   background: var(--surface); min-width: 720px;
 }
 /* Barra, mensagem, erros da exportação e aviso ocupam as linhas de cima na ordem (os ocultos
@@ -253,10 +256,11 @@ body { background: var(--bg); color: var(--fg); font: 13px/1.5 var(--f-body); }
 .ws > .ws-status { grid-row: 7; }
 .ws-export-errors ul { margin: 4px 0 0; padding-left: 18px; }
 .ws-top {
-  display: flex; align-items: center; gap: 10px; padding: 8px 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px;
   background: var(--surface-2); border-bottom: 1px solid var(--line);
 }
-.ws-project { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-project { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ws-top > .btn, .ws-top > .ws-menu { flex: none; white-space: nowrap; }
 .ws-project strong { font-weight: 600; }
 .ws-project small { font-weight: 400; color: var(--muted); margin-left: 6px; }
 .ws-spacer { flex: 1; }
@@ -311,7 +315,7 @@ body { background: var(--bg); color: var(--fg); font: 13px/1.5 var(--f-body); }
 .ws-empty p { margin: 0; }
 .ws-empty-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .ws-status {
-  display: flex; align-items: center; gap: 16px; padding: 4px 12px; font-size: 11.5px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; padding: 4px 12px; font-size: 11.5px;
   color: var(--muted); background: var(--surface-2); border-top: 1px solid var(--line);
   font-variant-numeric: tabular-nums;
 }

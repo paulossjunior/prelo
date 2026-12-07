@@ -129,7 +129,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   // "Exportar PDF" (US5): a ação principal da barra; o resto em src/export.ts.
   const exporter = mountExport({ ipc, onError: (err) => showError(err) });
   const topSpacer = el("div", "ws-spacer");
-  top.append(projectEl, topSpacer, openBtn, newBtn, saveBtn, aboutBtn, exporter.button, exporter.commentsButton);
+  top.append(projectEl, topSpacer, openBtn, newBtn, saveBtn, aboutBtn, exporter.button);
 
   const message = el("div", "ws-message");
   message.setAttribute("role", "status");
@@ -190,6 +190,11 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
     editor: () => editor,
     openFile: (path) => openFile(path),
     notify: (text) => showMessage(text),
+    // No menu, não na barra: a barra de cima não quebra linha e passaria da largura mínima.
+    exportWithComments: {
+      can: () => !exporter.commentsButton.disabled,
+      run: () => void exporter.runWithComments(),
+    },
   });
   editorHead.append(review.commentButton, review.toggle);
   editorRow.append(review.aside);

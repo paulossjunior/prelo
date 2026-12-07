@@ -21,6 +21,8 @@ export interface ReviewOptions {
   editor: () => EditorHandle | null;
   openFile: (path: string) => Promise<void>;
   notify: (text: string | null) => void;
+  /** "Exportar PDF com comentários…" no menu "Revisão" (US5). */
+  exportWithComments?: { can: () => boolean; run: () => void };
 }
 
 export interface ReviewHandle {
@@ -120,6 +122,7 @@ export function mountReview(opts: ReviewOptions): ReviewHandle {
       return !commentButton.disabled;
     },
     comment: () => void comment(),
+    exportWithComments: opts.exportWithComments,
   });
 
   function setActive(threadId: string | null) {
