@@ -50,6 +50,14 @@ flowchart LR
 | Rede | iroh + mDNS | Conexão direta entre computadores ([seção 3](#3-conexão-sem-servidor)) | RF-23, RNF-02 |
 | Histórico | gitoxide | Commit, push, pull, versões nomeadas; no GitHub, por HTTPS com token OAuth de GitHub App guardado no cofre do sistema ([D-18](adrs/D-18-github-oauth.md)) | RF-33, RF-40, RF-41 |
 
+### O que já está no código
+
+O diagrama acima é o alvo. O abaixo mostra só o que existe hoje (commit `fadf5ea`): git e rede P2P ainda não estão no código. O caminho em verde vai da tecla digitada à prévia: `edit_file` → agenda de compilação → `compile()` → PreviewHub → `PreviewUpdate` → a interface pede `page_svg` pelo hash.
+
+![Arquitetura atual do Prelo: webview não confiável; núcleo Rust com IPC, escopo, compilação, prévia, linguagem, revisão, exportação e pacotes; pasta do projeto, dados do app, packages.typst.org e diálogos nativos fora do núcleo](diagramas/arquitetura-atual.svg)
+
+A fonte, gerada com o Archify, está em [diagramas/arquitetura-atual.archify.json](diagramas/arquitetura-atual.archify.json); cada componente cita o arquivo e as linhas de onde saiu. Duas simplificações: `review.json` e os `.yjs` são gravados pelo núcleo de revisão com `write_atomic`, depois de conferir que `.prelo` é uma pasta real, sem passar pelo `Scope`; e o PDF exportado vai para o caminho escolhido no diálogo, que pode ficar fora do projeto.
+
 ## 2. Arquivos no repositório do artigo
 
 ```
