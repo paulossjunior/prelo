@@ -62,7 +62,9 @@ seções:
    **Fora deste PR / próximos passos**.
 4. **Fechamento:** com base na `main` (branch padrão), `Closes #N`. Com outra base, o GitHub
    não fecha a issue sozinho: `Refs #N (fechar à mão após o merge: a base não é a branch
-   padrão)`.
+   padrão)`. Liste **todas** as issues ligadas ao PR (as dos trailers `Task:`/`Story:`/`Epic:`
+   dos commits e as resolvidas de passagem): ao fechar o PR com merge, cada uma delas é
+   fechada com um comentário apontando o PR (operação `pr-fechado #N` do gestor de projeto).
 
 Para achar os links: `gh issue view N` (o corpo da Task traz `Parte de #M`) e
 `gh api repos/paulossjunior/prelo/issues/M/sub_issues`.
