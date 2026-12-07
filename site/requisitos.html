@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requisitos e decisões · Prelo</title>
+<meta name="description" content="Prelo: o que significam os códigos RF, RNF e D citados no site, com o resumo de cada requisito e decisão de arquitetura e onde ele aparece.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html">Prelo<span>.</span></a>
+    <nav class="site-nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html#inicio">Início</a></li>
+        <li><a href="index.html#telas">Telas</a></li>
+        <li><a href="index.html#manual">Manual</a></li>
+        <li><a href="requisitos.html" aria-current="page">Requisitos</a></li>
+        <li><a href="index.html#contribuir">Contribuir</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="conteudo" tabindex="-1">
+  <div class="wrap doc-page">
+    <p class="eyebrow">Referência · o que os códigos querem dizer</p>
+    <h1>Requisitos e decisões</h1>
+    <p>O site cita três tipos de código. <strong>RF</strong> é um requisito funcional: algo que o Prelo vai fazer. <strong>RNF</strong> é um requisito não funcional: uma qualidade que ele deve ter, como privacidade ou plataformas. <strong>D</strong> é uma decisão de arquitetura (ADR): uma escolha de como construir, com o motivo e as alternativas descartadas. Os resumos abaixo simplificam o texto oficial, que está em <a href="https://github.com/paulossjunior/prelo/blob/main/docs/requisitos.md" rel="noopener">docs/requisitos.md</a> e <a href="https://github.com/paulossjunior/prelo/blob/main/docs/adrs.md" rel="noopener">docs/adrs.md</a> no GitHub.</p>
+    <p class="note">Passe o mouse sobre qualquer código no site para ver o resumo, ou clique para vir até esta tabela.</p>
+
+    <nav class="toc" aria-labelledby="h-toc">
+      <h2 id="h-toc">Nesta página</h2>
+      <ol>
+        <li><a href="#req-funcionalidades">Funcionalidades (RF)</a></li>
+        <li><a href="#req-qualidades">Qualidades (RNF)</a></li>
+        <li><a href="#req-decisoes">Decisões de arquitetura (D)</a></li>
+        <li><a href="#req-fluxos">Fluxos</a></li>
+      </ol>
+    </nav>
+
+    <h2 id="req-funcionalidades">Funcionalidades (RF)</h2>
+      <div class="table-wrap" role="region" aria-labelledby="cap-req-rf" tabindex="0">
+        <table class="req-table">
+          <caption id="cap-req-rf">Requisitos funcionais citados no site</caption>
+          <thead><tr><th scope="col">Código</th><th scope="col">O que significa</th><th scope="col">Onde aparece no site</th></tr></thead>
+          <tbody>
+            <tr id="req-RF-01"><th scope="row">RF-01</th><td>Editor de código Typst com realce de sintaxe, autocompletar e diagnósticos fornecidos pelo Tinymist.</td><td><a href="index.html#tela-editor">Tela 2. Editor com prévia lado a lado</a>, <a href="index.html#tela-erros">Tela 7. Erros de compilação e arquivos pendentes</a></td></tr>
+            <tr id="req-RF-02"><th scope="row">RF-02</th><td>Prévia ao lado do editor, atualizada enquanto se digita. Meta: menos de 100 ms em artigos de até 40 páginas.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-editor">Tela 2. Editor com prévia lado a lado</a></td></tr>
+            <tr id="req-RF-03"><th scope="row">RF-03</th><td>Sincronização entre código e prévia: clicar na prévia leva à linha do código, e vice-versa.</td><td><a href="index.html#tela-editor">Tela 2. Editor com prévia lado a lado</a></td></tr>
+            <tr id="req-RF-04"><th scope="row">RF-04</th><td>Árvore de arquivos e estrutura de seções, com a contagem de pendências de revisão por seção.</td><td><a href="index.html#tela-editor">Tela 2. Editor com prévia lado a lado</a></td></tr>
+            <tr id="req-RF-06"><th scope="row">RF-06</th><td>O Prelo compila Typst com compilador embutido, sem exigir o typst instalado. Prévia, diagnósticos e PDFs saem da mesma compilação.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-editor">Tela 2. Editor com prévia lado a lado</a></td></tr>
+            <tr id="req-RF-07"><th scope="row">RF-07</th><td>A versão do compilador embutido aparece no app e fica registrada em .prelo/project.json, para todos os coautores compilarem com a mesma versão.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-editor">Tela 2. Editor com prévia lado a lado</a></td></tr>
+            <tr id="req-RF-08"><th scope="row">RF-08</th><td>O compilador só lê arquivos regulares dentro da pasta do projeto. Caminho que sai dela, link simbólico para fora e arquivo especial são recusados, com diagnóstico que diz o motivo.</td><td><a href="index.html#tela-erros">Tela 7. Erros de compilação e arquivos pendentes</a></td></tr>
+            <tr id="req-RF-09"><th scope="row">RF-09</th><td>Bibliografia em .bib (BibLaTeX) ou .yml/.yaml (Hayagriva), um ou vários, e estilos .csl. Arquivo malformado gera diagnóstico com arquivo e linha, sem fechar o app.</td><td><a href="index.html#tela-erros">Tela 7. Erros de compilação e arquivos pendentes</a></td></tr>
+            <tr id="req-RF-10"><th scope="row">RF-10</th><td>Três modos de trabalho: Editando (alterações entram direto), Sugerindo (alterações viram sugestões) e Lendo (só leitura e comentários).</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-editor">Tela 2. Editor com prévia lado a lado</a>, <a href="index.html#tela-comentarios">Tela 3. Comentários em conversa</a>, <a href="index.html#tela-sugestao">Tela 4. Modo sugestão: aceitar e recusar</a></td></tr>
+            <tr id="req-RF-11"><th scope="row">RF-11</th><td>Sugestões de inserção, exclusão e substituição, marcadas no código e na prévia com a cor do autor.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-sugestao">Tela 4. Modo sugestão: aceitar e recusar</a></td></tr>
+            <tr id="req-RF-12"><th scope="row">RF-12</th><td>Aceitar ou rejeitar uma sugestão pelo cartão ou pelo trecho marcado. Atalhos: ⌘↵ aceita, ⌘⌫ rejeita, ⌥↓ vai para a próxima.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-sugestao">Tela 4. Modo sugestão: aceitar e recusar</a>, <a href="index.html#ref-atalhos">Atalhos de teclado</a></td></tr>
+            <tr id="req-RF-13"><th scope="row">RF-13</th><td>Aceitar ou rejeitar em lote, com filtro por pessoa e por seção e confirmação que mostra a contagem.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-sugestao">Tela 4. Modo sugestão: aceitar e recusar</a></td></tr>
+            <tr id="req-RF-14"><th scope="row">RF-14</th><td>Desfazer um aceite ou uma rejeição (⌘Z ou botão Desfazer no aviso).</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-sugestao">Tela 4. Modo sugestão: aceitar e recusar</a>, <a href="index.html#ref-atalhos">Atalhos de teclado</a></td></tr>
+            <tr id="req-RF-15"><th scope="row">RF-15</th><td>Cada sugestão é testada em segundo plano. A que quebra a compilação aparece com aviso e o botão Aceitar desativado.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-sugestao">Tela 4. Modo sugestão: aceitar e recusar</a></td></tr>
+            <tr id="req-RF-16"><th scope="row">RF-16</th><td>Comentários presos a um trecho, com respostas, menções (@nome), resolver, reabrir e excluir.</td><td><a href="index.html#tela-comentarios">Tela 3. Comentários em conversa</a></td></tr>
+            <tr id="req-RF-17"><th scope="row">RF-17</th><td>Aba Resolvidos com as conversas resolvidas, de onde se pode reabrir ou excluir.</td><td><a href="index.html#tela-comentarios">Tela 3. Comentários em conversa</a></td></tr>
+            <tr id="req-RF-18"><th scope="row">RF-18</th><td>Prévia em dois modos: com marcações ou só com o texto aceito.</td><td><a href="index.html#tela-editor">Tela 2. Editor com prévia lado a lado</a></td></tr>
+            <tr id="req-RF-19"><th scope="row">RF-19</th><td>Ao aceitar sugestões, o app propõe um commit com mensagem pronta.</td><td><a href="index.html#tela-sugestao">Tela 4. Modo sugestão: aceitar e recusar</a></td></tr>
+            <tr id="req-RF-20"><th scope="row">RF-20</th><td>Edição simultânea com cursores e presença das outras pessoas visíveis.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-editor">Tela 2. Editor com prévia lado a lado</a>, <a href="index.html#tela-colaboradores">Tela 5. Colaboradores, papéis e convites</a></td></tr>
+            <tr id="req-RF-21"><th scope="row">RF-21</th><td>Convite por código de uso único, com papel, validade e opção de exigir aprovação do dono.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-inicio">Tela 1. Tela inicial</a>, <a href="index.html#tela-colaboradores">Tela 5. Colaboradores, papéis e convites</a></td></tr>
+            <tr id="req-RF-22"><th scope="row">RF-22</th><td>Identidade local por chave criptográfica, sem conta nem senha. O dono confere o código da chave antes de aprovar uma entrada.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-inicio">Tela 1. Tela inicial</a>, <a href="index.html#tela-colaboradores">Tela 5. Colaboradores, papéis e convites</a></td></tr>
+            <tr id="req-RF-23"><th scope="row">RF-23</th><td>Conexão direta entre computadores, sem servidor obrigatório.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a></td></tr>
+            <tr id="req-RF-24"><th scope="row">RF-24</th><td>Remover uma pessoa ou mudar seu papel a qualquer momento.</td><td><a href="index.html#tela-colaboradores">Tela 5. Colaboradores, papéis e convites</a></td></tr>
+            <tr id="req-RF-30"><th scope="row">RF-30</th><td>Offline é possível comentar, responder, resolver e sugerir. Essas ações vão para uma fila guardada no disco.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a></td></tr>
+            <tr id="req-RF-31"><th scope="row">RF-31</th><td>Editar direto e aceitar ou rejeitar sugestões só ficam liberados com os arquivos sincronizados.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a></td></tr>
+            <tr id="req-RF-32"><th scope="row">RF-32</th><td>Ao abrir o projeto, o app verifica versões com quem está online e com o git remoto e recebe as mudanças antes de liberar a edição, mantendo o editor em leitura.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a></td></tr>
+            <tr id="req-RF-33"><th scope="row">RF-33</th><td>Salvar (⌘S) sincroniza: recebe as mudanças dos outros, envia o trabalho local e grava um commit no git.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#tela-historico">Tela 6. Histórico e versões</a>, <a href="index.html#ref-atalhos">Atalhos de teclado</a></td></tr>
+            <tr id="req-RF-34"><th scope="row">RF-34</th><td>Salvar sem conexão guarda no computador e agenda a sincronização para quando a conexão voltar.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a></td></tr>
+            <tr id="req-RF-35"><th scope="row">RF-35</th><td>Ao reconectar, a ordem é sempre: receber, enviar a fila, gravar no git, liberar a edição.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a></td></tr>
+            <tr id="req-RF-36"><th scope="row">RF-36</th><td>Ao fechar, o app faz um último Salvar.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a></td></tr>
+            <tr id="req-RF-38"><th scope="row">RF-38</th><td>Depois de sincronizar, o app mostra um resumo do que mudou (ex.: “Bruno fez 2 commits, Ana deixou 1 comentário”).</td><td><a href="index.html#tela-historico">Tela 6. Histórico e versões</a></td></tr>
+            <tr id="req-RF-40"><th scope="row">RF-40</th><td>Commit e push pelo próprio app.</td><td><a href="index.html#tela-historico">Tela 6. Histórico e versões</a></td></tr>
+            <tr id="req-RF-41"><th scope="row">RF-41</th><td>Versões nomeadas no histórico, como “Submissão 1” e “Revisão R1”.</td><td><a href="index.html#tela-historico">Tela 6. Histórico e versões</a></td></tr>
+            <tr id="req-RF-42"><th scope="row">RF-42</th><td>Exportar PDF final e .typ limpos, sem marcações nem comentários.</td><td><a href="index.html#ref-exportacoes">Exportações</a></td></tr>
+            <tr id="req-RF-43"><th scope="row">RF-43</th><td>Exportar PDF com os comentários na margem, para orientadores.</td><td><a href="index.html#ref-exportacoes">Exportações</a></td></tr>
+            <tr id="req-RF-44"><th scope="row">RF-44</th><td>Exportar PDF de diferenças entre duas versões.</td><td><a href="index.html#tela-historico">Tela 6. Histórico e versões</a>, <a href="index.html#ref-exportacoes">Exportações</a></td></tr>
+            <tr id="req-RF-52"><th scope="row">RF-52</th><td>Arquivo que o projeto conhece mas ainda não chegou não impede a prévia: imagem vira marcador; bibliografia ou .typ pendente mantém a última compilação, com aviso.</td><td><a href="index.html#tela-erros">Tela 7. Erros de compilação e arquivos pendentes</a></td></tr>
+            <tr id="req-RF-53"><th scope="row">RF-53</th><td>Exportar o PDF final fica bloqueado enquanto houver arquivo pendente referenciado pelo artigo. O app lista o que falta.</td><td><a href="index.html#tela-erros">Tela 7. Erros de compilação e arquivos pendentes</a>, <a href="index.html#ref-exportacoes">Exportações</a></td></tr>
+            <tr id="req-RF-54"><th scope="row">RF-54</th><td>Erro causado só por arquivo pendente não conta como sugestão que quebra a compilação e não desativa o Aceitar.</td><td><a href="index.html#tela-erros">Tela 7. Erros de compilação e arquivos pendentes</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+    <h2 id="req-qualidades">Qualidades (RNF)</h2>
+      <div class="table-wrap" role="region" aria-labelledby="cap-req-rnf" tabindex="0">
+        <table class="req-table">
+          <caption id="cap-req-rnf">Requisitos não funcionais citados no site</caption>
+          <thead><tr><th scope="col">Código</th><th scope="col">O que significa</th><th scope="col">Onde aparece no site</th></tr></thead>
+          <tbody>
+            <tr id="req-RNF-01"><th scope="row">RNF-01</th><td>Plataformas: macOS, Windows e Linux.</td><td><a href="index.html#h-inicio">Início</a>, <a href="index.html#ref-plataformas">Plataformas</a></td></tr>
+            <tr id="req-RNF-02"><th scope="row">RNF-02</th><td>Privacidade: nenhum servidor guarda o conteúdo do artigo, e todo tráfego entre computadores é criptografado de ponta a ponta.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a>, <a href="index.html#exp-local">Por que local-first</a></td></tr>
+            <tr id="req-RNF-04"><th scope="row">RNF-04</th><td>Robustez: fechar o app ou perder a conexão nunca perde trabalho. A fila offline fica no disco.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a></td></tr>
+            <tr id="req-RNF-05"><th scope="row">RNF-05</th><td>Interoperabilidade: o .typ no repositório é sempre Typst puro, compilável fora do Prelo.</td><td><a href="index.html#diferenciais">O que o Prelo vai fazer de diferente</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+    <h2 id="req-decisoes">Decisões de arquitetura (D)</h2>
+      <div class="table-wrap" role="region" aria-labelledby="cap-req-d" tabindex="0">
+        <table class="req-table">
+          <caption id="cap-req-d">Todas as decisões registradas, com o status em docs/adrs.md</caption>
+          <thead><tr><th scope="col">Código</th><th scope="col">O que significa</th><th scope="col">Status</th><th scope="col">Onde aparece no site</th></tr></thead>
+          <tbody>
+            <tr id="req-D-01"><th scope="row">D-01</th><td>App desktop com Tauri: interface em HTML/TypeScript e núcleo em Rust.</td><td>Aceita · novembro de 2026</td><td><span class="note">Não citado no site</span></td></tr>
+            <tr id="req-D-02"><th scope="row">D-02</th><td>Sugestões são atributos sobre trechos do texto compartilhado (CRDT) e ficam em .prelo/review.json, nunca como marcação dentro do .typ.</td><td>Aceita · novembro de 2026</td><td><a href="index.html#exp-sugestoes">Por que sugestões não ficam dentro do .typ</a></td></tr>
+            <tr id="req-D-03"><th scope="row">D-03</th><td>Comentários são resolvidos, não aceitos: têm só os estados aberto e resolvido.</td><td>Aceita · novembro de 2026</td><td><a href="index.html#tela-comentarios">Tela 3. Comentários em conversa</a></td></tr>
+            <tr id="req-D-04"><th scope="row">D-04</th><td>Conexão direta: mDNS na rede local e iroh pela internet. Relay só para conectar quando o NAT bloqueia, com tráfego criptografado de ponta a ponta.</td><td>Aceita · novembro de 2026</td><td><a href="index.html#exp-p2p">Como a colaboração funciona sem servidor</a></td></tr>
+            <tr id="req-D-05"><th scope="row">D-05</th><td>Salvar e fechar gravam commit e fazem push no git do grupo; quem abre depois faz pull.</td><td>Aceita · novembro de 2026</td><td><a href="index.html#exp-p2p">Como a colaboração funciona sem servidor</a></td></tr>
+            <tr id="req-D-06"><th scope="row">D-06</th><td>Offline só se comenta, responde, resolve e sugere; essas ações vão para uma fila no disco.</td><td>Aceita · novembro de 2026</td><td><a href="index.html#exp-local">Por que local-first</a></td></tr>
+            <tr id="req-D-07"><th scope="row">D-07</th><td>Ao abrir, reconectar ou salvar, o app recebe as mudanças primeiro e mantém o editor em leitura até terminar.</td><td>Aceita · novembro de 2026</td><td><a href="index.html#exp-local">Por que local-first</a></td></tr>
+            <tr id="req-D-08"><th scope="row">D-08</th><td>⌘S recebe, envia a fila, grava commit e faz push. Sem conexão, guarda local e agenda.</td><td>Aceita · novembro de 2026</td><td><a href="index.html#exp-local">Por que local-first</a></td></tr>
+            <tr id="req-D-09"><th scope="row">D-09</th><td>Aceitar e rejeitar sugestões seguem D-07: só com os arquivos sincronizados.</td><td>Aceita · novembro de 2026</td><td><a href="index.html#exp-local">Por que local-first</a></td></tr>
+            <tr id="req-D-10"><th scope="row">D-10</th><td>typst e Tinymist entram como bibliotecas no núcleo Rust, com a versão do compilador registrada em .prelo/project.json.</td><td>Aceita · novembro de 2026</td><td><a href="index.html#exp-typst">Por que Typst</a></td></tr>
+            <tr id="req-D-11"><th scope="row">D-11</th><td>Dependências com licença MPL-2.0 só entram como exceção nomeada, com motivo, e apenas se usadas sem modificação.</td><td>Aceita · 2026-11-18</td><td><span class="note">Não citado no site</span></td></tr>
+            <tr id="req-D-12"><th scope="row">D-12</th><td>Imagens e outros binários: lista de arquivos no documento compartilhado e bytes enviados direto entre computadores por iroh, com conferência de hash. O git continua levando os arquivos para quem não está online junto.</td><td>Aceita · 2026-11-18</td><td><a href="index.html#guia-convidar">Como convidar um coautor</a></td></tr>
+            <tr id="req-D-13"><th scope="row">D-13</th><td>Arquivos fora da pasta do projeto não são permitidos; o app oferece copiá-los para dentro.</td><td>Aceita · 2026-11-18</td><td><a href="index.html#guia-bib">Como adicionar bibliografia e imagens</a></td></tr>
+            <tr id="req-D-14"><th scope="row">D-14</th><td>.bib e .yml são editados como texto compartilhado, como o .typ; .csl e binários viajam como arquivo inteiro.</td><td>Aceita · 2026-11-18</td><td><span class="note">Não citado no site</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+    <h2 id="req-fluxos">Fluxos</h2>
+      <div class="table-wrap" role="region" aria-labelledby="cap-req-fl" tabindex="0">
+        <table class="req-table">
+          <caption id="cap-req-fl">Fluxos de uso citados no site (requisitos §6)</caption>
+          <thead><tr><th scope="col">Código</th><th scope="col">O que significa</th><th scope="col">Onde aparece no site</th></tr></thead>
+          <tbody>
+            <tr id="req-fluxo-6-1"><th scope="row">Fluxo 6.1</th><td><strong>Entrada no projeto.</strong> Do convite do dono até o convidado estar no projeto: código de uso único, nome e chave do convidado, conexão, aprovação do dono, texto primeiro e figuras depois.</td><td><a href="index.html#tela-inicio">Tela 1. Tela inicial</a>, <a href="index.html#tela-colaboradores">Tela 5. Colaboradores, papéis e convites</a></td></tr>
+            <tr id="req-fluxo-6-2"><th scope="row">Fluxo 6.2</th><td><strong>Revisão.</strong> Aceitar ou rejeitar sugestões, uma a uma ou em lote; sugestão que quebra a compilação; desfazer; resolver, reabrir e excluir comentários; preparar submissão.</td><td><a href="index.html#tela-sugestao">Tela 4. Modo sugestão: aceitar e recusar</a></td></tr>
+          </tbody>
+        </table>
+      </div>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p><strong>Prelo</strong> · em desenvolvimento · <a href="https://github.com/paulossjunior/prelo" rel="noopener">código no GitHub</a> · <a href="index.html">página inicial</a></p>
+    <p>Licença: <code>MIT OR Apache-2.0</code>, à sua escolha. Textos completos em <a href="https://github.com/paulossjunior/prelo/blob/main/LICENSE-MIT" rel="noopener">LICENSE-MIT</a> e <a href="https://github.com/paulossjunior/prelo/blob/main/LICENSE-APACHE" rel="noopener">LICENSE-APACHE</a>.</p>
+    <p class="colophon">Prelo é a prensa tipográfica. Um texto “no prelo” está prestes a ser publicado, que é a fase do artigo que a ferramenta atende.</p>
+  </div>
+</footer>
+</body>
+</html>
