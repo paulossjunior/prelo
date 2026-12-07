@@ -59,6 +59,7 @@ meu-artigo/
 ├── figures/
 └── .prelo/
     ├── review.json         # sugestões e comentários abertos e resolvidos
+    ├── crdt/               # estado yrs de cada .typ, base das âncoras (<id>.yjs)
     ├── project.json        # participantes (chaves públicas), papéis e versão do compilador
     └── versions.json       # versões nomeadas
 ```
@@ -106,16 +107,20 @@ Uma substituição é uma exclusão e uma inserção com o mesmo `id`.
 
 ### Comentários
 
-Comentários ficam ancorados por **posições relativas** do Yjs, que continuam no lugar certo mesmo quando o texto antes deles é editado.
+Comentários ficam ancorados por **posições relativas** do Yjs, que continuam no lugar certo mesmo quando o texto antes deles é editado (Princípio V). A R2 já adota o Yjs para isso, sem rede nem tempo real; a R3 reaproveita o mesmo documento (decisão do dono, release-plan Q-07; spec 004).
 
-```ts
-comments.set("c1", {
-  start: Y.createRelativePositionFromTypeIndex(text, 212),
-  end:   Y.createRelativePositionFromTypeIndex(text, 275),
-  status: "open",                       // open | resolved
-  thread: [{ author: "bruno", body: "Qual organização?", at: "…" }]
-})
-```
+Na R2 o estado de revisão fica em dois lugares dentro de `.prelo/`, nunca no `.typ` (Princípio I, RNF-05):
+
+| Arquivo | Conteúdo | Origem |
+|---|---|---|
+| `.prelo/review.json` | Conversas: arquivo, âncoras de início e fim, citação do trecho, estado `open` ou `resolved` (D-03) e mensagens | RF-16, RF-17; data-model.md da 004 |
+| `.prelo/crdt/<id>.yjs` | Um documento yrs por `.typ`: uma linha JSON `{"schema":1,"path":…}` e o update v1 do `Doc`. `<id>` são os 16 primeiros bytes do sha256 do caminho relativo, em hex | research.md da 004, R3 |
+
+As âncoras em `review.json` são `StickyIndex` do yrs em base64, que apontam para itens do documento em `.prelo/crdt/`. Por isso o estado CRDT é guardado em vez de recriado do texto a cada abertura: um `Doc` recriado tem ids novos e as âncoras se perderiam. Os dois arquivos são gravados de forma atômica e lidos como entrada não confiável (Princípio VI). Se o trecho de uma conversa foi apagado, ela aparece como "trecho removido", sem perder as mensagens.
+
+O custo é guardar no repositório um arquivo binário por `.typ`, que cresce com o histórico de edições e tem limite de 32 MiB (data-model.md da 004). A compactação prevista em research.md da 004 (R3) só pode regravar o estado quando não há conversas ancoradas nele. TODO(crdt-compactacao): a compactação não foi encontrada no código da 004; confirmar se entra na 004 ou fica para depois.
+
+TODO(comentarios-r3): o diagrama da [seção 1](#1-visão-geral) põe os comentários no documento Yjs. Na R3 as conversas passam para o documento compartilhado ou continuam em `.prelo/review.json`, com só as âncoras no Yjs?
 
 ### Compilação
 
@@ -127,6 +132,17 @@ O núcleo gera duas versões do texto para o compilador embutido:
 Para cada sugestão pendente, o núcleo compila em segundo plano a versão "aceito + esta sugestão". Se não compilar (ex.: apagar um `]`), o cartão recebe um aviso e o Aceitar fica desativado (RF-15).
 
 O PDF de diferenças (RF-44) reaproveita esse caminho: a diferença entre duas versões nomeadas vira sugestões temporárias, compiladas como texto com marcações.
+
+### PDF com comentários
+
+O PDF com comentários na margem (RF-43, spec 004 US5) sai em **duas passagens**, para não mudar o leiaute do documento:
+
+1. O documento da última prévia sem erro vira PDF em memória, pelo mesmo caminho do PDF final. Cada conversa aberta cujo trecho ainda existe ganha a posição do seu trecho na página pelo glifo do caractere (`Synced::position_of`, em `src-tauri/src/compile/sync.rs`).
+2. Um fonte Typst fixo é compilado num World só de memória (`MemoryWorld`, em `src-tauri/src/review/pdf.rs`), que serve apenas `/main.typ`, `/doc.pdf` e `/notes.json` e recusa qualquer outro caminho. Cada página do PDF entra como imagem vetorial à esquerda, com uma coluna de notas à direita, uma marca numerada no trecho e uma linha até a nota.
+
+O texto das notas entra como dado JSON, nunca como marcação Typst: um comentário com `#import` sai literal (Princípio VI). As notas empilham pela altura do trecho; as que não cabem na coluna vão para uma página de continuação, com o mesmo número. O World da passagem 2 não lê nada do disco; a exportação só grava o PDF no caminho escolhido, sem alterar `.typ`, `review.json` nem o PDF final (FR-029 da 004).
+
+O custo é compilar duas vezes e depender de o typst importar PDF como imagem vetorial, o que o spike T001 da 004 confirmou na versão embutida (research.md da 004, R9).
 
 ## 5. Sincronização
 

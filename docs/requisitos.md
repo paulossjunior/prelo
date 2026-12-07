@@ -107,7 +107,7 @@ RFs conforme a spec 003; #154, #155 e #158 bloqueiam a `1.0.0`.
 
 - **RF-03** Sincronização entre código e prévia: clicar na prévia leva à linha do código, e vice-versa.
 - **RF-04** Árvore de arquivos e estrutura de seções (outline) com contagem de pendências de revisão por seção.
-  - Nota: na R1, sem a contagem de pendências; parte contagem de comentários na R2 e de sugestões na R4.
+  - Nota: na R1, sem a contagem de pendências; parte contagem de comentários abertos na R2 (spec 004, US4 [#251](https://github.com/paulossjunior/prelo/issues/251)) e de sugestões na R4.
 
 #### US5 — Exportar o PDF [#158](https://github.com/paulossjunior/prelo/issues/158)
 
@@ -121,14 +121,42 @@ Esta história também cobre RF-06 (ver US1).
 Sem RF próprio. Cobre RF-07 (ver US1): o projeto novo já nasce com a versão do compilador
 registrada em `.prelo/project.json`.
 
-### Épico: Comentários e histórico — (épico a criar)
+### Épico: Comentários ancorados com resolvidos, outline e PDF com comentários — [#247](https://github.com/paulossjunior/prelo/issues/247)
 
-Release R2 · versão `1.1.0` (proposta). Sem histórias ainda.
+Release R2 Comentários e histórico · versão `1.1.0` (proposta) · spec
+`specs/004-comentarios/spec.md`, parte 1 de 2 da R2. Histórias e RFs conforme a spec 004.
+Recebe também a parte R2 de RF-04 (contagem de comentários abertos, ver US4 abaixo). Nada da
+004 entra na `main` antes de a `1.0.0` estar em produção (plan.md da 004, Complexity Tracking).
 
-#### Revisão
+#### US1 — Comentar um trecho e conversar sobre ele [#248](https://github.com/paulossjunior/prelo/issues/248)
 
 - **RF-16** Comentários ancorados num trecho, com respostas, menções (@nome), resolver, reabrir e excluir.
+  - Nota: US1 cobre criar, responder e mencionar; resolver e reabrir estão na US2 e apagar e excluir, na US3.
+
+#### US2 — Resolver, reabrir e consultar os resolvidos [#249](https://github.com/paulossjunior/prelo/issues/249)
+
 - **RF-17** Aba "Resolvidos" com as conversas resolvidas, de onde se pode reabrir ou excluir.
+
+Esta história também cobre RF-16 (resolver e reabrir; ver US1).
+
+#### US3 — Apagar mensagens e excluir conversas com segurança [#250](https://github.com/paulossjunior/prelo/issues/250)
+
+Sem RF próprio. Cobre RF-16 (apagar e excluir; ver US1) e as regras sobre comentários da
+[tabela de papéis](#1-papéis-e-permissões).
+
+#### US4 — Ver onde há comentários pelo outline [#251](https://github.com/paulossjunior/prelo/issues/251)
+
+Sem RF próprio. Cobre a parte R2 de RF-04 (ver US4 do épico #38): contagem de comentários
+abertos por seção no outline.
+
+#### US5 — Exportar o PDF com comentários na margem [#252](https://github.com/paulossjunior/prelo/issues/252)
+
+- **RF-43** Exportar PDF com comentários na margem (para orientadores).
+  - Nota: entra na `1.1.0` por decisão do dono (2026-11-26; release-plan Q-03, spec 004).
+
+### Épico: Comentários e histórico, parte 2 (git) — (épico a criar)
+
+Release R2 · versão `1.1.0` (proposta), parte 2 de 2: git. Sem spec nem histórias ainda.
 
 #### Offline e sincronização
 
@@ -144,8 +172,6 @@ Release R2 · versão `1.1.0` (proposta). Sem histórias ainda.
 
 - **RF-40** Commit e push pelo próprio app.
 - **RF-41** Versões nomeadas no histórico ("Submissão 1", "Revisão R1").
-- **RF-43** Exportar PDF com comentários na margem (para orientadores).
-  - Nota: alocação na R2 é proposta (release-plan Q-03).
 
 ### Épico: Tempo real sem servidor — (épico a criar)
 
@@ -227,7 +253,7 @@ nas issues do GitHub ([backlog.md](backlog.md)).
 | RF-01 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US1 [#154](https://github.com/paulossjunior/prelo/issues/154) | — |
 | RF-02 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US1 [#154](https://github.com/paulossjunior/prelo/issues/154) | — |
 | RF-03 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US4 [#157](https://github.com/paulossjunior/prelo/issues/157) | — |
-| RF-04 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US4 [#157](https://github.com/paulossjunior/prelo/issues/157) | R2 e R4 (contagem de pendências) |
+| RF-04 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US4 [#157](https://github.com/paulossjunior/prelo/issues/157) | R2 (contagem de comentários, US4 [#251](https://github.com/paulossjunior/prelo/issues/251)); R4 (contagem de sugestões) |
 | RF-05 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US3 [#156](https://github.com/paulossjunior/prelo/issues/156) | — |
 | RF-06 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US1 [#154](https://github.com/paulossjunior/prelo/issues/154) | também US5 #158 |
 | RF-07 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US1 [#154](https://github.com/paulossjunior/prelo/issues/154) | também US6 #159 |
@@ -239,8 +265,8 @@ nas issues do GitHub ([backlog.md](backlog.md)).
 | RF-13 | R4 Modo sugestão · épico a criar | sem US ainda | — |
 | RF-14 | R4 Modo sugestão · épico a criar | sem US ainda | — |
 | RF-15 | R4 Modo sugestão · épico a criar | sem US ainda | — |
-| RF-16 | R2 Comentários e histórico · épico a criar | sem US ainda | — |
-| RF-17 | R2 Comentários e histórico · épico a criar | sem US ainda | — |
+| RF-16 | R2 Comentários e histórico · [#247](https://github.com/paulossjunior/prelo/issues/247) | US1 [#248](https://github.com/paulossjunior/prelo/issues/248) | também US2 #249 e US3 #250 |
+| RF-17 | R2 Comentários e histórico · [#247](https://github.com/paulossjunior/prelo/issues/247) | US2 [#249](https://github.com/paulossjunior/prelo/issues/249) | — |
 | RF-18 | R4 Modo sugestão · épico a criar | sem US ainda | — |
 | RF-19 | R4 Modo sugestão · épico a criar | sem US ainda | — |
 | RF-20 | R3 Tempo real sem servidor · épico a criar | sem US ainda | — |
@@ -260,7 +286,7 @@ nas issues do GitHub ([backlog.md](backlog.md)).
 | RF-40 | R2 Comentários e histórico · épico a criar | sem US ainda | — |
 | RF-41 | R2 Comentários e histórico · épico a criar | sem US ainda | — |
 | RF-42 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US5 [#158](https://github.com/paulossjunior/prelo/issues/158) | R4 (`.typ` limpo, proposta) |
-| RF-43 | R2 Comentários e histórico · épico a criar | sem US ainda | — |
+| RF-43 | R2 Comentários e histórico · [#247](https://github.com/paulossjunior/prelo/issues/247) | US5 [#252](https://github.com/paulossjunior/prelo/issues/252) | — |
 | RF-44 | R4 Modo sugestão · épico a criar | sem US ainda | — |
 | RF-45 | R4 Modo sugestão · épico a criar | sem US ainda | — |
 | RF-50 | R1 Editor local · [#38](https://github.com/paulossjunior/prelo/issues/38) | US3 [#156](https://github.com/paulossjunior/prelo/issues/156) | — |
@@ -273,6 +299,7 @@ nas issues do GitHub ([backlog.md](backlog.md)).
 
 - **RNF-01 Plataformas**: macOS, Windows e Linux.
 - **RNF-02 Privacidade**: nenhum servidor guarda o conteúdo do artigo. Todo tráfego entre computadores é criptografado de ponta a ponta. Isso atende a textos inéditos e à LGPD.
+  - Nota: "servidor" aqui é servidor do Prelo; o remoto git do grupo (D-05) é aceito (decisão do dono, 2026-11-26; release-plan Q-05, spec 004).
 - **RNF-03 Desempenho**: prévia em menos de 100 ms após uma edição; sincronização de um Salvar em cerca de 1 s em rede comum.
 - **RNF-04 Robustez**: fechar o app ou perder a conexão nunca perde trabalho. A fila offline fica no disco.
 - **RNF-05 Interoperabilidade**: o `.typ` no repositório é sempre Typst puro, compilável fora do Prelo.
