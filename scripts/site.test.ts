@@ -10,7 +10,8 @@ const SITE = join(root, "site");
 const INDEX = "index.html";
 const TUTORIAL = "tutorial-comentarios.html";
 const REQUISITOS = "requisitos.html";
-const PAGES = [INDEX, TUTORIAL, REQUISITOS];
+const ARQUITETURA = "arquitetura.html";
+const PAGES = [INDEX, TUTORIAL, REQUISITOS, ARQUITETURA];
 const CSS = join(SITE, "estilo.css");
 const MAX_IMAGE_BYTES = 600 * 1024;
 /** HTML e CSS de uma página, sem imagens (as imagens têm o próprio limite). */
@@ -460,5 +461,34 @@ describe("site/requisitos.html: requisitos e decisões em página própria", () 
     const hrefs = [...r().querySelectorAll("main a")].map((a) => a.getAttribute("href") ?? "");
     expect(hrefs.some((h) => h.endsWith("/docs/requisitos.md"))).toBe(true);
     expect(hrefs.some((h) => h.endsWith("/docs/adrs.md"))).toBe(true);
+  });
+});
+
+describe("site/arquitetura.html: diagrama da arquitetura atual", () => {
+  const a = () => doc(ARQUITETURA);
+
+  it("mostra o diagrama SVG com texto alternativo que cita as fronteiras", () => {
+    const img = a().querySelector("main figure img[src='img/arquitetura-atual.svg']");
+    expect(img).not.toBeNull();
+    expect(img?.getAttribute("alt")).toMatch(/Webview não confiável/);
+    expect(img?.getAttribute("alt")).toMatch(/Núcleo Rust/);
+  });
+
+  it("o SVG não carrega nada de fora nem tem script", () => {
+    const svg = readFileSync(join(SITE, "img/arquitetura-atual.svg"), "utf8");
+    expect(svg).not.toMatch(/<script/i);
+    expect(svg).not.toMatch(/(href|src)="(https?:)?\/\//i);
+  });
+
+  it("a página inicial e a de requisitos levam a ela pelo menu", () => {
+    for (const page of [INDEX, REQUISITOS]) {
+      expect(doc(page).querySelector(`.site-nav a[href='${ARQUITETURA}']`), page).not.toBeNull();
+    }
+    expect(a().querySelector(`.site-nav a[href='${ARQUITETURA}'][aria-current='page']`)).not.toBeNull();
+  });
+
+  it("aponta para docs/arquitetura.md no GitHub", () => {
+    const hrefs = [...a().querySelectorAll("main a")].map((x) => x.getAttribute("href") ?? "");
+    expect(hrefs.some((h) => h.endsWith("/docs/arquitetura.md"))).toBe(true);
   });
 });
