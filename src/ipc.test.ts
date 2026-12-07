@@ -156,6 +156,7 @@ describe("wrappers dos comandos", () => {
     const { ipc } = setup(null);
     await expect(ipc.openProjectDialog()).resolves.toBeNull();
     await expect(ipc.exportPdfDialog()).resolves.toBeNull();
+    await expect(ipc.exportPdfWithCommentsDialog()).resolves.toBeNull();
   });
 });
 

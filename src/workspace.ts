@@ -129,7 +129,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   // "Exportar PDF" (US5): a ação principal da barra; o resto em src/export.ts.
   const exporter = mountExport({ ipc, onError: (err) => showError(err) });
   const topSpacer = el("div", "ws-spacer");
-  top.append(projectEl, topSpacer, openBtn, newBtn, saveBtn, aboutBtn, exporter.button);
+  top.append(projectEl, topSpacer, openBtn, newBtn, saveBtn, aboutBtn, exporter.button, exporter.commentsButton);
 
   const message = el("div", "ws-message");
   message.setAttribute("role", "status");
