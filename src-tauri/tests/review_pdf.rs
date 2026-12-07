@@ -41,6 +41,11 @@ struct Session {
 
 impl Session {
     fn open() -> Self {
+        Self::reopen(TempProject::from_fixture("review/artigo"))
+    }
+
+    /// Abre `project` num app novo (outra sessão: nenhum arquivo aberto no editor).
+    fn reopen(project: TempProject) -> Self {
         let settings = tempfile::tempdir().unwrap();
         let path = settings.path().join("settings.json");
         std::fs::write(&path, json!({ "displayName": "Ana" }).to_string()).unwrap();
@@ -49,7 +54,6 @@ impl Session {
         state.subscribe_preview(move |update: &PreviewUpdate| {
             let _ = tx.send(update.clone());
         });
-        let project = TempProject::from_fixture("review/artigo");
         state.open_project(&project.root()).expect("abrir projeto");
         let s = Self {
             state,
@@ -225,8 +229,9 @@ fn nota_de_cada_conversa_aberta_na_pagina_do_trecho() {
         [1],
         "nova na página 2"
     );
-    // Autor de cada nota.
+    // Autor e hora de cada nota (FR-028).
     assert!(page_texts(&doc)[0].contains("Ana"));
+    assert!(page_texts(&doc)[0].contains(&squash("26/11/2026 12:00 UTC")));
 
     // Resolvida não aparece.
     assert!(
@@ -234,6 +239,19 @@ fn nota_de_cada_conversa_aberta_na_pagina_do_trecho() {
         "FR-028"
     );
     assert!(pages_with(&doc, "cinco de humanas").is_empty(), "FR-028");
+}
+
+#[test]
+fn conversa_de_arquivo_nao_aberto_no_editor_entra_no_pdf() {
+    // Achado 2 da revisão do QA (T058): conversa aberta num `.typ` incluído que não está aberto
+    // no editor nesta sessão sumia do PDF com comentários.
+    let s = Session::open();
+    s.comment("cap/metodo.typ", "doze participantes", "Nota do método.");
+    let Session { project, .. } = s;
+    let s = Session::reopen(project);
+    s.state.open_file("main.typ").unwrap();
+    let doc = s.composed();
+    assert_eq!(pages_with(&doc, "Nota do método."), [0], "FR-028");
 }
 
 #[test]

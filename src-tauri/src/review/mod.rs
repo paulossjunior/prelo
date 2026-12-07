@@ -394,13 +394,39 @@ impl ProjectReview {
     /// outline (US4, R10). Arquivo aberto no editor usa o documento carregado; os outros, o
     /// estado de `.prelo/crdt` conciliado com o texto do disco numa cópia que não é gravada.
     pub fn open_starts(&self) -> Vec<outline::ThreadStart> {
-        let mut by_file: HashMap<&str, Vec<&crdt::Anchor>> = HashMap::new();
-        for (_, t) in self.loaded.file.valid_threads() {
+        let mut starts = Vec::new();
+        self.each_open_start(|_, path, text, from| {
+            starts.push(outline::ThreadStart {
+                path: path.to_owned(),
+                line: outline::line_of(text, from),
+            });
+        });
+        starts
+    }
+
+    /// Início (UTF-16) de cada conversa aberta e não destacada, por id, inclusive nos arquivos
+    /// que não estão abertos no editor (PDF com comentários, FR-028).
+    pub fn open_offsets(&self) -> HashMap<String, u32> {
+        let mut offsets = HashMap::new();
+        self.each_open_start(|id, _, _, from| {
+            offsets.insert(id.to_owned(), from);
+        });
+        offsets
+    }
+
+    /// Chama `f(id, arquivo, texto, início)` para cada conversa aberta cujo trecho existe.
+    /// Arquivo aberto no editor usa o documento carregado; os outros, o estado de
+    /// `.prelo/crdt` conciliado com o texto do disco numa cópia que não é gravada.
+    fn each_open_start(&self, mut f: impl FnMut(&str, &str, &str, u32)) {
+        let mut by_file: HashMap<&str, Vec<(&str, &crdt::Anchor)>> = HashMap::new();
+        for (id, t) in self.loaded.file.valid_threads() {
             if t.status == Status::Open {
-                by_file.entry(t.file.as_str()).or_default().push(&t.anchor);
+                by_file
+                    .entry(t.file.as_str())
+                    .or_default()
+                    .push((id.as_str(), &t.anchor));
             }
         }
-        let mut starts = Vec::new();
         for (path, anchors) in by_file {
             let from_disk;
             let doc = match self.docs.get(path) {
@@ -414,16 +440,12 @@ impl ProjectReview {
                 },
             };
             let text = doc.text();
-            for anchor in anchors {
+            for (id, anchor) in anchors {
                 if let Ok(Some((from, _))) = doc.resolve(anchor) {
-                    starts.push(outline::ThreadStart {
-                        path: path.to_owned(),
-                        line: outline::line_of(&text, from),
-                    });
+                    f(id, path, &text, from);
                 }
             }
         }
-        starts
     }
 
     /// Documento CRDT de um `.typ` fora do editor, conciliado com o texto atual do disco. Sem
