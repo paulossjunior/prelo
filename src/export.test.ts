@@ -67,7 +67,7 @@ function setup(extra: Parameters<typeof fakeCore>[0] = {}) {
 }
 
 const exportButton = (root: ParentNode) =>
-  [...root.querySelectorAll<HTMLButtonElement>("button")].find((b) => /Exportar PDF/.test(b.textContent ?? ""));
+  [...root.querySelectorAll<HTMLButtonElement>(".ws-top > button")].find((b) => b.textContent === "Exportar PDF");
 
 async function opened(info: ProjectInfo = INFO, extra: Parameters<typeof fakeCore>[0] = {}) {
   const s = setup(extra);
@@ -205,30 +205,41 @@ describe("versão diferente (FR-012)", () => {
 });
 
 describe("ação Exportar PDF com comentários (004, US5; FR-028, FR-029)", () => {
-  const commentsButton = (root: ParentNode) =>
-    [...root.querySelectorAll<HTMLButtonElement>("button")].find(
-      (b) => b.textContent === "Exportar PDF com comentários",
+  // Fica no menu "Revisão", não na barra de cima: a barra sem quebra de linha passava da
+  // largura mínima da janela (achado 1 do QA, T058).
+  const LABEL = "Exportar PDF com comentários…";
+  function commentsItem(root: ParentNode): HTMLButtonElement | undefined {
+    const list = root.querySelector<HTMLElement>(".ws-review-menu-list");
+    if (list?.hidden) root.querySelector<HTMLButtonElement>(".ws-top .ws-review-menu")!.click();
+    return [...root.querySelectorAll<HTMLButtonElement>(".ws-review-menu-list [role=menuitem]")].find(
+      (b) => b.textContent === LABEL,
     );
+  }
+  const closeMenu = (root: ParentNode) => {
+    const list = root.querySelector<HTMLElement>(".ws-review-menu-list");
+    if (list && !list.hidden) root.querySelector<HTMLButtonElement>(".ws-top .ws-review-menu")!.click();
+  };
 
-  it("fica na barra de cima, ao lado de Exportar PDF, como ação secundária", async () => {
+  it("fica no menu Revisão; a barra de cima só tem Exportar PDF", async () => {
     const { root, ws } = setup();
     await ws.ready;
-    const b = commentsButton(root);
-    expect(b).toBeDefined();
-    expect(b!.closest(".ws-top")).not.toBeNull();
-    expect(b!.classList.contains("primary")).toBe(false);
-    expect(exportButton(root)!.nextElementSibling).toBe(b);
+    const inTop = [...root.querySelectorAll<HTMLButtonElement>(".ws-top > button")].map((b) => b.textContent);
+    expect(inTop.filter((t) => /Exportar PDF/.test(t ?? ""))).toEqual(["Exportar PDF"]);
+    const item = commentsItem(root);
+    expect(item).toBeDefined();
+    expect(item!.getAttribute("role")).toBe("menuitem");
   });
 
   it("desativada como Exportar PDF: sem projeto, antes da prévia e com versão diferente", async () => {
     const { root, ws } = setup();
     await ws.ready;
-    expect(commentsButton(root)!.disabled).toBe(true);
+    expect(commentsItem(root)!.disabled).toBe(true);
+    closeMenu(root);
     await ws.showProject(INFO);
-    expect(commentsButton(root)!.disabled).toBe(true);
+    expect(commentsItem(root)!.disabled).toBe(true);
+    closeMenu(root);
     const other = await opened(MISMATCH);
-    expect(commentsButton(other.root)!.disabled).toBe(true);
-    expect(commentsButton(other.root)!.title).toMatch(/versão/i);
+    expect(commentsItem(other.root)!.disabled).toBe(true);
   });
 
   it("chama export_pdf_with_comments_dialog sem argumentos e avisa onde gravou", async () => {
@@ -237,7 +248,9 @@ describe("ação Exportar PDF com comentários (004, US5; FR-028, FR-029)", () =
     });
     core.push(update());
     await settle();
-    commentsButton(root)!.click();
+    const item = commentsItem(root)!;
+    expect(item.disabled).toBe(false);
+    item.click();
     await settle();
     expect(core.calls("export_pdf_with_comments_dialog")).toHaveLength(1);
     expect(core.calls("export_pdf_with_comments_dialog")[0]!.args).toEqual({});
@@ -245,6 +258,7 @@ describe("ação Exportar PDF com comentários (004, US5; FR-028, FR-029)", () =
     expect(root.querySelector(".ws-export-status")?.textContent).toBe(
       "PDF com comentários exportado em /Users/ana/artigo-comentarios.pdf",
     );
+    expect(root.querySelector<HTMLElement>(".ws-review-menu-list")!.hidden).toBe(true);
   });
 
   it("cancelar não mostra nada; enquanto exporta as duas ações ficam desativadas", async () => {
@@ -253,14 +267,15 @@ describe("ação Exportar PDF com comentários (004, US5; FR-028, FR-029)", () =
     const { core, root } = await opened(INFO, { export_pdf_with_comments_dialog: () => pending });
     core.push(update());
     await settle();
-    commentsButton(root)!.click();
+    commentsItem(root)!.click();
     await settle();
-    expect(commentsButton(root)!.disabled).toBe(true);
     expect(exportButton(root)!.disabled).toBe(true);
+    expect(commentsItem(root)!.disabled).toBe(true);
+    closeMenu(root);
     resolve(null);
     await settle();
     expect(root.querySelector(".ws-export-status")?.textContent ?? "").toBe("");
-    expect(commentsButton(root)!.disabled).toBe(false);
+    expect(commentsItem(root)!.disabled).toBe(false);
   });
 
   it("compile_errors mostra a mesma lista de erros do PDF final", async () => {
@@ -271,7 +286,7 @@ describe("ação Exportar PDF com comentários (004, US5; FR-028, FR-029)", () =
     });
     core.push(update());
     await settle();
-    commentsButton(root)!.click();
+    commentsItem(root)!.click();
     await settle();
     const list = root.querySelector(".ws-export-errors")!;
     expect(list.hasAttribute("hidden")).toBe(false);
@@ -287,7 +302,7 @@ describe("ação Exportar PDF com comentários (004, US5; FR-028, FR-029)", () =
     });
     core.push(update());
     await settle();
-    commentsButton(root)!.click();
+    commentsItem(root)!.click();
     await settle();
     expect(root.querySelector(".ws-message")?.textContent).toContain("Não foi possível gravar");
   });

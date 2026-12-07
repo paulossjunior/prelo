@@ -1,6 +1,6 @@
 # Prelo · Plano de releases
 
-Versão 0.1 · novembro de 2026 · rascunho para discussão · dados do GitHub consultados em 2026-11-20
+Versão 0.1 · novembro de 2026 · rascunho para discussão · dados do GitHub consultados em 2026-11-20 (R2 atualizada em 2026-12-07)
 
 Este documento é de **referência**: diz o que entra em cada release do Prelo, em que ordem, com
 que critério de saída e em que estado está. O porquê do produto está em
@@ -52,7 +52,7 @@ Nenhuma data de entrega foi definida pelo time. Onde a fonte não traz data, o p
 |---|---|---|---|---|---|
 | [R0 Fundação](#r0-fundação) | antes da fase 1 | App vazio que abre nos três sistemas, com suíte, auditoria e instaladores publicados por tag | Quem constrói o Prelo | `0.1.0` | **Entregue** (2026-11-19) |
 | [R1 Editor local](#r1-editor-local) | 1 | Escrever um artigo Typst sozinho, com prévia ao vivo e PDF, sem `typst` instalado | Autor individual | `1.0.0` | **Em andamento** |
-| [R2 Comentários e histórico](#r2-comentários-e-histórico) | 2 | Comentar e versionar o artigo, colaborando em horários diferentes pelo git | Dono e coautores, assíncrono | `1.1.0` (proposta) | Planejado |
+| [R2 Comentários e histórico](#r2-comentários-e-histórico) | 2 | Comentar e versionar o artigo, colaborando em horários diferentes pelo git | Dono e coautores, assíncrono | `1.1.0` (proposta) | **Em andamento** (parte 1, spec 004) |
 | [R3 Tempo real sem servidor](#r3-tempo-real-sem-servidor) | 3 | Editar ao mesmo tempo, sem servidor, com fila offline e edição só sobre versão sincronizada | Dono e coautores, simultâneo | `1.2.0` (proposta) | Planejado |
 | [R4 Modo sugestão](#r4-modo-sugestão) | 4 | Sugerir, aceitar e rejeitar mudanças, com prévia marcada e PDF de diferenças | Coautores revisando entre si | `1.3.0` (proposta) | Planejado |
 | [R5 Papéis e convites](#r5-papéis-e-convites) | 5 | Convidar revisor e leitor com aprovação do dono, remover pessoas e mudar papéis | Dono, revisor, leitor | `1.4.0` (proposta) | Planejado |
@@ -73,13 +73,14 @@ Funcionalidades por release:
 |---|---|---|---|
 | R0 | Janela Tauri nos três sistemas; ponte interface ↔ núcleo; `npm run verify`; auditoria de licenças e vulnerabilidades; trava de push; instaladores no GitHub Releases | — (RNF-01, RNF-06; D-01) | [#1](https://github.com/paulossjunior/prelo/issues/1), [#35](https://github.com/paulossjunior/prelo/issues/35) |
 | R1 | **Bloqueiam a `1.0.0`:** editor com realce, autocompletar e diagnósticos; prévia ao vivo; compilador embutido; escopo de arquivos; exportar PDF. **Não bloqueiam:** código ↔ prévia; bibliografia e figuras; criar projeto novo | RF-01 a RF-09, RF-42 (parcial), RF-50, RF-51 | [#38](https://github.com/paulossjunior/prelo/issues/38) |
-| R2 | Comentários com respostas e menções; aba Resolvidos; commit e push pelo app; versões nomeadas; Salvar e fechar sincronizam pelo git | RF-16, RF-17, RF-33, RF-34, RF-36, RF-40, RF-41; parciais: RF-04, RF-32, RF-38 | (épico a criar) |
+| R2 | Comentários com respostas e menções; aba Resolvidos; PDF com comentários; commit e push pelo app; versões nomeadas; Salvar e fechar sincronizam pelo git | RF-16, RF-17, RF-33, RF-34, RF-36, RF-40, RF-41, RF-43; parciais: RF-04, RF-32, RF-38 | [#247](https://github.com/paulossjunior/prelo/issues/247) (parte 1, comentários); parte 2, git: (épico a criar) |
 | R3 | Documento Yjs; mDNS e iroh; convite por código; identidade por chave; cursores e presença; estados de sincronização; fila offline; arquivos pendentes | RF-20, RF-23, RF-30, RF-31, RF-35, RF-37, RF-52, RF-53; parciais: RF-21, RF-22, RF-32, RF-38 | (épico a criar) |
 | R4 | Modos Editando, Sugerindo e Lendo; sugestões; aceitar e rejeitar, em lote e com desfazer; teste de compilação por sugestão; prévia com marcações; commit proposto; PDF de diferenças | RF-10 a RF-15, RF-18, RF-19, RF-44, RF-54 | (épico a criar) |
 | R5 | Convite com papel, validade e aprovação; conferência do código da chave; remover pessoa e mudar papel; permissões por papel; notificações | RF-21, RF-22, RF-24; tabela de papéis ([requisitos.md §1](requisitos.md#1-papéis-e-permissões)) | (épico a criar) |
 
-RF-42 (`.typ` limpo), RF-43 e RF-45 não aparecem em nenhuma fase do §4; a alocação abaixo é
-proposta ([Q-03](#7-questões-em-aberto)).
+RF-42 (`.typ` limpo), RF-43 e RF-45 não aparecem em nenhuma fase do §4. RF-43 entra na R2 por
+decisão do dono ([Q-03](#7-questões-em-aberto)); a alocação de RF-42 (`.typ`) e RF-45 na R4
+segue proposta.
 
 ---
 
@@ -178,10 +179,11 @@ bloqueiam (critério 6, de #157) passam a valer na versão em que elas saírem.
 
 | Campo | Valor |
 |---|---|
-| Status | Planejado. Sem spec |
+| Status | **Em andamento**. Parte 1 (comentários): spec, plano e tarefas em `specs/004-comentarios/`; US1–US4 com issues fechadas, US5 no PR [#404](https://github.com/paulossjunior/prelo/pull/404) para a branch `004-comentarios`. Parte 2 (git): sem spec |
 | Versão | `1.1.0` (proposta) |
-| Milestone | (milestone a criar; sugestão: "F2 Comentários e histórico") |
-| Épico | (épico a criar) |
+| Milestone | [F2 Comentários e histórico](https://github.com/paulossjunior/prelo/milestone/4) |
+| Épico | Parte 1: [#247](https://github.com/paulossjunior/prelo/issues/247). Parte 2: (épico a criar) |
+| Spec | Parte 1: `specs/004-comentarios/spec.md` (branch `004-comentarios`; fica fora da `main` até a `1.0.0` estar em produção, plan.md da 004, Complexity Tracking). Parte 2: sem spec |
 | Depende de | R1 |
 | Quem usa | Dono e coautores que trabalham em horários diferentes, com remoto git do grupo |
 
@@ -189,11 +191,27 @@ bloqueiam (critério 6, de #157) passam a valer na versão em que elas saírem.
 A colaboração é assíncrona: o git é o canal (D-05) e Salvar sincroniza por ele
 ([especificacao.md §4](especificacao.md#4-plano-de-construção), item 2).
 
+A R2 sai em duas specs: a 004 (comentários, parte 1) e uma spec de git ainda não escrita
+(parte 2). Histórias da parte 1:
+
+| História de usuário | Prioridade | RFs | Issue |
+|---|---|---|---|
+| Comentar um trecho e conversar sobre ele | P1 | RF-16 | [#248](https://github.com/paulossjunior/prelo/issues/248) |
+| Resolver, reabrir e consultar os resolvidos | P1 | RF-16, RF-17 | [#249](https://github.com/paulossjunior/prelo/issues/249) |
+| Apagar mensagens e excluir conversas com segurança | P2 | RF-16; regras de comentário de [requisitos.md §1](requisitos.md#1-papéis-e-permissões) | [#250](https://github.com/paulossjunior/prelo/issues/250) |
+| Ver onde há comentários pelo outline | P3 | RF-04 (parcial) | [#251](https://github.com/paulossjunior/prelo/issues/251) |
+| Exportar o PDF com comentários na margem | P3 | RF-43 | [#252](https://github.com/paulossjunior/prelo/issues/252) |
+
+Decisões do dono que entram nesta release (2026-11-26; épico #247, spec 004): âncoras por
+posição relativa do Yjs já na R2, sem migração na R3 ([Q-07](#7-questões-em-aberto)); RNF-02
+vale para servidores do Prelo e o remoto git do grupo é aceito ([Q-05](#7-questões-em-aberto));
+RF-43 entra na `1.1.0` ([Q-03](#7-questões-em-aberto)).
+
 **Funcionalidades**
 
 | Funcionalidade | RFs / decisões |
 |---|---|
-| Comentários ancorados num trecho, com respostas, menções, resolver, reabrir e excluir, guardados em `.prelo/review.json` | RF-16, D-03, Princípios I e V |
+| Comentários ancorados num trecho por posição relativa do Yjs, com respostas, menções, resolver, reabrir e excluir, guardados em `.prelo/review.json` | RF-16, D-03, Princípios I e V, Q-07 |
 | Aba "Resolvidos" | RF-17 |
 | Regras de comentário por autor (apagar a própria mensagem, excluir conversa com confirmação) | [requisitos.md §1](requisitos.md#1-papéis-e-permissões) |
 | Commit e push pelo app | RF-40, D-05 |
@@ -203,7 +221,7 @@ A colaboração é assíncrona: o git é o canal (D-05) e Salvar sincroniza por 
 | Ao abrir, verificar e receber do git remoto antes de liberar a edição | RF-32 (só git) |
 | Resumo do que mudou depois de sincronizar ("Bruno fez 2 commits…") | RF-38 (só git) |
 | Contagem de comentários abertos por seção no outline | RF-04 (parcial) |
-| PDF com comentários na margem | RF-43 (proposta, [Q-03](#7-questões-em-aberto)) |
+| PDF com comentários na margem | RF-43 (decisão do dono, [Q-03](#7-questões-em-aberto)) |
 
 **Critérios de saída**
 
@@ -213,8 +231,8 @@ A colaboração é assíncrona: o git é o canal (D-05) e Salvar sincroniza por 
    e o tamanho de projeto de referência para medir.
 3. Fechar o app ou perder a conexão não perde comentário nem commit (RNF-04): testes de
    encerramento forçado e de remoto indisponível.
-4. Testes de segurança para `.prelo/review.json` e `.prelo/versions.json` malformados ou
-   adulterados (Princípio VI, entrada não confiável).
+4. Testes de segurança para `.prelo/review.json`, `.prelo/crdt/<id>.yjs` e
+   `.prelo/versions.json` malformados ou adulterados (Princípio VI, entrada não confiável).
 
 ### R3 Tempo real sem servidor
 
@@ -374,8 +392,8 @@ VI, Fluxo de Desenvolvimento) e critérios do épico [#38](https://github.com/pa
 | RF-13 | Em lote | R4 | Plano §4 item 4 |
 | RF-14 | Desfazer | R4 | Plano §4 item 4 |
 | RF-15 | Sugestão que não compila | R4 | Plano §4 item 4 |
-| RF-16 | Comentários | R2 | Plano §4 item 2 |
-| RF-17 | Aba Resolvidos | R2 | Plano §4 item 2 |
+| RF-16 | Comentários | R2 | Plano §4 item 2; spec 004 |
+| RF-17 | Aba Resolvidos | R2 | Plano §4 item 2; spec 004 |
 | RF-18 | Prévia com marcações | R4 | Plano §4 item 4 |
 | RF-19 | Commit proposto ao aceitar | R4 | Proposta (depende de sugestões) |
 | RF-20 | Cursores e presença | R3 | Plano §4 item 3 |
@@ -395,7 +413,7 @@ VI, Fluxo de Desenvolvimento) e critérios do épico [#38](https://github.com/pa
 | RF-40 | Commit e push | R2 | Plano §4 item 2 |
 | RF-41 | Versões nomeadas | R2 | Plano §4 item 2 |
 | RF-42 | PDF final e `.typ` limpos | R1 (PDF); R4 (`.typ`) | Spec 003; proposta |
-| RF-43 | PDF com comentários | R2 | Proposta ([Q-03](#7-questões-em-aberto)) |
+| RF-43 | PDF com comentários | R2 | Decisão do dono ([Q-03](#7-questões-em-aberto)); spec 004 |
 | RF-44 | PDF de diferenças | R4 | Plano §4 item 4 |
 | RF-45 | Preparar submissão | R4 | Proposta ([Q-03](#7-questões-em-aberto)) |
 | RF-50 | Formatos de imagem | R1, não bloqueia 1.0.0 | Spec 003 |
@@ -404,7 +422,7 @@ VI, Fluxo de Desenvolvimento) e critérios do épico [#38](https://github.com/pa
 | RF-53 | PDF final bloqueado com pendência | R3 | Spec 003 FR-033; D-12 |
 | RF-54 | Pendência não desativa Aceitar | R4 | Depende de RF-15 |
 | RNF-01 | macOS, Windows, Linux | Todas | DoD comum |
-| RNF-02 | Privacidade, E2E | R3 | Plano §4 item 3; ver [Q-05](#7-questões-em-aberto) |
+| RNF-02 | Privacidade, E2E | R3 | Plano §4 item 3; alcance definido em [Q-05](#7-questões-em-aberto) |
 | RNF-03 | Prévia < 100 ms; Salvar ~1 s | R1 (prévia); R2 e R3 (Salvar) | Spec 003; proposta |
 | RNF-04 | Nenhum trabalho perdido | R1 (disco), R2, R3 | Princípio III |
 | RNF-05 | `.typ` sempre Typst puro | Todas | Princípio I |
@@ -430,7 +448,7 @@ VI, Fluxo de Desenvolvimento) e critérios do épico [#38](https://github.com/pa
 | Atualizar o compilador muda o layout; falta definir quem decide | R1 em diante | Projetos de versões diferentes bloqueiam a compilação até atualizar (decisão da spec 003) |
 | Troca do Tinymist por `typst-ide` (D-17, branch 003) | R1 | Ver [Q-02](#7-questões-em-aberto) |
 | Edição fora do app (VS Code + push) vira diff a converter | R2 e R4 | Sem definição; pode exigir spec própria |
-| Ancoragem de comentário por posição relativa do Yjs antes do Yjs entrar (R3) | R2 | Ver [Q-07](#7-questões-em-aberto) |
+| Ancoragem de comentário por posição relativa do Yjs antes do Yjs entrar (R3) | R2 | Resolvido ([Q-07](#7-questões-em-aberto)): a R2 já adota o yrs para as âncoras; a R3 reaproveita o mesmo documento |
 | Redes que bloqueiam UDP; relay público ou do grupo | R3 | Decisão pendente antes da spec da R3 |
 | Sincronização lenta com muitas figuras; conflito de binário (TODO(conflito-binario)) | R3 | D-12 tem TODOs abertos |
 | Conteúdo gerado (`#include`) e comentário pela prévia | R2 e R4 | Sem definição |
@@ -444,11 +462,11 @@ VI, Fluxo de Desenvolvimento) e critérios do épico [#38](https://github.com/pa
 |---|---|---|---|
 | Q-01 | **Resolvida** (dono, 2026-11-21): "a release 1.0.0 deve permitir editar e compilar um arquivo typst e gerar o pdf". A R1 é a `1.0.0`; R2–R5 sobem o MINOR (`1.1.0` a `1.4.0`, propostas). [especificacao.md §3](especificacao.md#3-escopo) foi alinhada em 2026-11-21 (com aprovação do dono): o escopo listado lá é o do produto completo, entregue em R1–R5, e a `1.0.0` é a fase 1. Não há mais conflito | R1–R5 | Decisão do dono |
 | Q-02 | D-17 (branch 003) troca `tinymist-query` por `typst-ide`, mas RF-01 diz "diagnósticos fornecidos pelo Tinymist" e a constituição lista "typst + Tinymist" na stack. RF-01 e a constituição devem ser atualizados quando a 003 entrar na `dev`? | R1 | `docs/adrs.md` na branch 003; RF-01; constituição, Restrições Técnicas |
-| Q-03 | RF-42 (parte `.typ`), RF-43 e RF-45 não estão em nenhuma fase do §4. A alocação proposta (RF-43 na R2; RF-42 `.typ` e RF-45 na R4) está certa? | R2, R4 | especificacao.md §4 |
+| Q-03 | **Resolvida para RF-43** (dono, 2026-11-26): RF-43 entra na `1.1.0` (R2). Registrada no épico #247 e na spec 004 (Input e US5). A alocação de RF-42 (parte `.typ`) e RF-45 na R4 continua proposta | R2, R4 | especificacao.md §4 |
 | Q-04 | "Notificações" está na fase 5, mas não há RF para elas. O que notifica, a quem e por qual canal? | R5 | especificacao.md §4 item 5 |
-| Q-05 | RNF-02 diz que nenhum servidor guarda o conteúdo do artigo, mas D-05 usa o remoto git do grupo (GitHub ou GitLab). O RNF vale só para servidores do Prelo? Isso define o critério de saída da R2 | R2, R3 | RNF-02, D-05, arquitetura.md §3 |
+| Q-05 | **Resolvida** (dono, 2026-11-26): RNF-02 vale só para servidores do Prelo; o remoto git do grupo (D-05) é aceito. Registrada no épico #247, na spec 004 (Assumptions) e em nota de RNF-02 em [requisitos.md](requisitos.md#3-requisitos-não-funcionais) | R2, R3 | RNF-02, D-05, arquitetura.md §3 |
 | Q-06 | As issues da 001 (#1 a #34) estão no milestone "F1 Editor local", e #32 e #33 seguem abertas. Mover para um milestone da R0 ou fechar com a evidência da `v0.1.0`? | R0, R1 | GitHub |
-| Q-07 | Comentários ancoram por posição relativa do Yjs (Princípio V), mas o documento Yjs está na fase 3. A R2 já adota o Yjs, ou ancora de outro jeito até a R3? | R2 | arquitetura.md §4; especificacao.md §4 |
+| Q-07 | **Resolvida** (dono, 2026-11-26): a R2 já adota o Yjs (yrs no núcleo); âncoras por posição relativa desde o início, sem migração na R3. Registrada no épico #247, na spec 004 (Assumptions) e em research.md R2/R3 da 004; aplicada em [arquitetura.md §4](arquitetura.md#4-modelo-de-revisão) | R2 | arquitetura.md §4; especificacao.md §4 |
 | Q-08 | RF-52 e arquitetura.md §7 dizem que D-12 está "proposta", mas adrs.md registra D-12 como aceita | R3 | requisitos.md RF-52; arquitetura.md §7; adrs.md |
 | Q-09 | D-15, D-16 e D-17 existem só na branch `003-editor-local`. Este plano as cita como se valessem; confirmar que entram na `dev` com a 003 | R1 | adrs.md na `dev` vs. branch 003 |
 

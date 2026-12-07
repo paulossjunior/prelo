@@ -130,6 +130,14 @@ de um teste de viabilidade antes das tarefas que dependem deles (ver tasks.md).
   gravar nada.
 - **Colisão de notas**: notas empilham em ordem de y; se não couberem na coluna da página,
   continuam numa página de continuação com referência numerada.
+- **Implementação (T051, 2026-12-07)**: duas mudanças em relação à decisão acima, com o mesmo
+  objetivo. (1) O texto das notas não entra no fonte nem como `str` escapada: vai num JSON
+  servido pelo World em memória (`json("/notes.json")`) e chega ao documento como valor, então
+  não há escape a errar (FR-014). O World (`MemoryWorld` em `src-tauri/src/review/pdf.rs`) só
+  serve `/main.typ` (fonte fixo), `/doc.pdf` e `/notes.json`; qualquer outro caminho é
+  recusado. (2) A posição vem de `Synced::position_of`, que acha o glifo do caractere do
+  começo do trecho; o `jump_from_cursor` do `typst-ide` só chega ao começo do nó de texto (a
+  linha do fonte), o que punha a marca longe do trecho.
 - **Alternativas**: injetar notas de margem no fonte (`place` no trecho) — descartado: muda o
   leiaute e pode quebrar código/math; `set page` do usuário sobrepõe o nosso.
 

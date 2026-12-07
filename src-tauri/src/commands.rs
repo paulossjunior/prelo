@@ -1437,9 +1437,12 @@ impl AppState {
     fn pdf_with_comments(&self) -> Result<(u64, PagedDocument), ExportError> {
         use crate::review::pdf::{Note, NoteMessage};
         let (source, _, _) = self.export_source()?;
-        let threads = self
+        let (threads, offsets) = self
             .with_review(|review, actor| {
-                review.list_threads(actor, crate::review::file::Status::Open)
+                (
+                    review.list_threads(actor, crate::review::file::Status::Open),
+                    review.open_offsets(),
+                )
             })
             .map_err(|_| ExportError::NoProject)?;
         let synced = self.preview.synced();
@@ -1447,10 +1450,14 @@ impl AppState {
             .into_iter()
             .filter(|t| !t.detached)
             .filter_map(|t| {
-                let range = t.range?;
+                // Arquivo fora do editor: `range` vem vazio; o início sai do estado em disco.
+                let from = t
+                    .range
+                    .map(|r| r.from)
+                    .or_else(|| offsets.get(&t.id).copied())?;
                 let at = synced
                     .as_ref()
-                    .and_then(|s| s.position_of(&t.path, range.from as usize))
+                    .and_then(|s| s.position_of(&t.path, from as usize))
                     .map(|j| (j.page, j.x_pt, j.y_pt));
                 Some(Note {
                     at,

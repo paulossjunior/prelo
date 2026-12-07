@@ -74,13 +74,32 @@ pub struct ProjectReview {
     warnings: Vec<Warning>,
     docs: HashMap<String, DocState>,
     active: Option<String>,
+    /// Teto do `.prelo/crdt/<id>.yjs` gravado: o mesmo da leitura, para o app nunca gravar um
+    /// estado que ele mesmo recusaria ao abrir (T062). Menor só nos testes.
+    state_limit: usize,
 }
+
+/// A partir desta fração do limite, o estado gravado ganha o aviso `crdt_state_large`.
+const STATE_WARN_PERCENT: usize = 80;
 
 fn warning(code: &str, message: String, detail: Option<Value>) -> Warning {
     Warning {
         code: code.to_owned(),
         message,
         detail,
+    }
+}
+
+/// Erro de gravação do estado CRDT como código do contrato: acima do limite,
+/// `state_too_large`; o resto, `write_failed`.
+fn save_error(relative: &str) -> impl Fn(std::io::Error) -> &'static str + '_ {
+    move |e| {
+        eprintln!("prelo: estado das âncoras de {relative} não gravado: {e}");
+        if e.kind() == std::io::ErrorKind::FileTooLarge {
+            "state_too_large"
+        } else {
+            "write_failed"
+        }
     }
 }
 
@@ -175,6 +194,7 @@ impl ProjectReview {
             warnings,
             docs: HashMap::new(),
             active: None,
+            state_limit: MAX_STATE_BYTES,
         }
     }
 
@@ -279,8 +299,53 @@ impl ProjectReview {
             file::backup_invalid(&path)?;
             state.backup_pending = false;
         }
-        file::write_atomic(&path, &state.doc.encode_state(relative))?;
+        let encoded = state.doc.encode_state(relative);
+        let size_warning = |code: &str, message: String| {
+            Some(warning(
+                code,
+                message,
+                Some(serde_json::json!({ "path": relative, "bytes": encoded.len() })),
+            ))
+        };
+        let mib = |n: usize| n.div_ceil(1024 * 1024);
+        if encoded.len() > self.state_limit {
+            // Gravar daria um arquivo que a próxima abertura recusaria: fica o anterior, que a
+            // conciliação com o texto atualiza ao abrir, e comentário novo é recusado.
+            state.warning = size_warning(
+                "crdt_state_too_large",
+                format!(
+                    "O histórico das âncoras de {relative} chegou ao limite de {} MiB. Os \
+                     comentários existentes continuam, mas comentários novos nesse arquivo não \
+                     podem ser criados.",
+                    mib(self.state_limit)
+                ),
+            );
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::FileTooLarge,
+                "estado das âncoras acima do limite",
+            ));
+        }
+        file::write_atomic(&path, &encoded)?;
         state.dirty = false;
+        let near = encoded.len() * 100 > self.state_limit * STATE_WARN_PERCENT;
+        let size_codes = ["crdt_state_large", "crdt_state_too_large"];
+        if near {
+            state.warning = size_warning(
+                "crdt_state_large",
+                format!(
+                    "O histórico das âncoras de {relative} ocupa {} MiB de {} MiB. Perto do \
+                     limite, comentários novos nesse arquivo deixam de ser aceitos.",
+                    mib(encoded.len()),
+                    mib(self.state_limit)
+                ),
+            );
+        } else if state
+            .warning
+            .as_ref()
+            .is_some_and(|w| size_codes.contains(&w.code.as_str()))
+        {
+            state.warning = None;
+        }
         Ok(())
     }
 
@@ -329,13 +394,39 @@ impl ProjectReview {
     /// outline (US4, R10). Arquivo aberto no editor usa o documento carregado; os outros, o
     /// estado de `.prelo/crdt` conciliado com o texto do disco numa cópia que não é gravada.
     pub fn open_starts(&self) -> Vec<outline::ThreadStart> {
-        let mut by_file: HashMap<&str, Vec<&crdt::Anchor>> = HashMap::new();
-        for (_, t) in self.loaded.file.valid_threads() {
+        let mut starts = Vec::new();
+        self.each_open_start(|_, path, text, from| {
+            starts.push(outline::ThreadStart {
+                path: path.to_owned(),
+                line: outline::line_of(text, from),
+            });
+        });
+        starts
+    }
+
+    /// Início (UTF-16) de cada conversa aberta e não destacada, por id, inclusive nos arquivos
+    /// que não estão abertos no editor (PDF com comentários, FR-028).
+    pub fn open_offsets(&self) -> HashMap<String, u32> {
+        let mut offsets = HashMap::new();
+        self.each_open_start(|id, _, _, from| {
+            offsets.insert(id.to_owned(), from);
+        });
+        offsets
+    }
+
+    /// Chama `f(id, arquivo, texto, início)` para cada conversa aberta cujo trecho existe.
+    /// Arquivo aberto no editor usa o documento carregado; os outros, o estado de
+    /// `.prelo/crdt` conciliado com o texto do disco numa cópia que não é gravada.
+    fn each_open_start(&self, mut f: impl FnMut(&str, &str, &str, u32)) {
+        let mut by_file: HashMap<&str, Vec<(&str, &crdt::Anchor)>> = HashMap::new();
+        for (id, t) in self.loaded.file.valid_threads() {
             if t.status == Status::Open {
-                by_file.entry(t.file.as_str()).or_default().push(&t.anchor);
+                by_file
+                    .entry(t.file.as_str())
+                    .or_default()
+                    .push((id.as_str(), &t.anchor));
             }
         }
-        let mut starts = Vec::new();
         for (path, anchors) in by_file {
             let from_disk;
             let doc = match self.docs.get(path) {
@@ -349,16 +440,12 @@ impl ProjectReview {
                 },
             };
             let text = doc.text();
-            for anchor in anchors {
+            for (id, anchor) in anchors {
                 if let Ok(Some((from, _))) = doc.resolve(anchor) {
-                    starts.push(outline::ThreadStart {
-                        path: path.to_owned(),
-                        line: outline::line_of(&text, from),
-                    });
+                    f(id, path, &text, from);
                 }
             }
         }
-        starts
     }
 
     /// Documento CRDT de um `.typ` fora do editor, conciliado com o texto atual do disco. Sem
@@ -612,10 +699,7 @@ impl ProjectReview {
             .take(file::MAX_QUOTE_CHARS)
             .collect();
         state.dirty = true;
-        self.save_doc(relative).map_err(|e| {
-            eprintln!("prelo: estado das âncoras de {relative} não gravado: {e}");
-            "write_failed"
-        })?;
+        self.save_doc(relative).map_err(save_error(relative))?;
 
         let message = self.new_message(actor, author, body);
         let id = file::new_id();
@@ -858,10 +942,7 @@ impl ProjectReview {
             .take(file::MAX_QUOTE_CHARS)
             .collect();
         state.dirty = true;
-        self.save_doc(relative).map_err(|e| {
-            eprintln!("prelo: estado das âncoras de {relative} não gravado: {e}");
-            "write_failed"
-        })?;
+        self.save_doc(relative).map_err(save_error(relative))?;
         let Some(Entry::Valid(thread)) = self.loaded.file.threads.get_mut(thread_id) else {
             return Err("not_found");
         };
@@ -1739,5 +1820,100 @@ mod tests {
         fs::write(dir.path().join("main.typ"), format!("// nota\n{MAIN}")).unwrap();
         assert_eq!(starts(&reopened), [("main.typ".to_owned(), 3)]);
         assert_eq!(fs::read(&state).unwrap(), before);
+    }
+
+    // ---- limite do estado CRDT (T062) ----
+
+    fn state_len(review: &ProjectReview) -> usize {
+        fs::read(review.state_path("main.typ")).unwrap().len()
+    }
+
+    fn insert_text(review: &mut ProjectReview, n: usize) {
+        review.edit(
+            "main.typ",
+            &[Change {
+                from: 0,
+                to: 0,
+                insert: "x".repeat(n),
+            }],
+        );
+    }
+
+    #[test]
+    fn state_over_the_limit_is_not_written_and_new_comments_are_refused() {
+        let (_dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        review
+            .create_thread(ANA, "main.typ", from, to, "a")
+            .unwrap();
+        let before = fs::read(review.state_path("main.typ")).unwrap();
+        review.state_limit = before.len() + 16;
+
+        // O texto cresce além do limite: o arquivo anterior fica como estava.
+        insert_text(&mut review, 4000);
+        review.docs.get_mut("main.typ").unwrap().dirty = true;
+        assert!(review.save_doc("main.typ").is_err());
+        assert_eq!(fs::read(review.state_path("main.typ")).unwrap(), before);
+        let update = review.update("changed");
+        let warn = update
+            .warnings
+            .iter()
+            .find(|w| w.code == "crdt_state_too_large")
+            .expect("aviso de limite");
+        assert!(warn.message.contains("main.typ"), "{}", warn.message);
+
+        // Comentário novo nesse arquivo é recusado com código próprio, sem conversa criada.
+        let open = review.list_threads(ANA, Status::Open).len();
+        let (from, to) = range_of("estudo");
+        assert_eq!(
+            review
+                .create_thread(ANA, "main.typ", from + 4000, to + 4000, "b")
+                .unwrap_err(),
+            "state_too_large"
+        );
+        assert_eq!(review.list_threads(ANA, Status::Open).len(), open);
+    }
+
+    #[test]
+    fn state_near_the_limit_warns_but_still_saves() {
+        let (_dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        review
+            .create_thread(ANA, "main.typ", from, to, "a")
+            .unwrap();
+        insert_text(&mut review, 200);
+        review.docs.get_mut("main.typ").unwrap().dirty = true;
+        review.save_doc("main.typ").unwrap();
+        let len = state_len(&review);
+        assert!(review.update("changed").warnings.is_empty());
+
+        // Com o limite a 90% do tamanho atual, a próxima gravação avisa e ainda grava.
+        review.state_limit = len * 100 / 90;
+        insert_text(&mut review, 1);
+        review.docs.get_mut("main.typ").unwrap().dirty = true;
+        review.save_doc("main.typ").unwrap();
+        assert!(state_len(&review) > len, "gravou");
+        let update = review.update("changed");
+        assert!(
+            update.warnings.iter().any(|w| w.code == "crdt_state_large"),
+            "{:?}",
+            update.warnings
+        );
+        assert!(!update
+            .warnings
+            .iter()
+            .any(|w| w.code == "crdt_state_too_large"));
+
+        // De volta abaixo de 80%, o aviso some.
+        review.state_limit = MAX_STATE_BYTES;
+        review.docs.get_mut("main.typ").unwrap().dirty = true;
+        review.save_doc("main.typ").unwrap();
+        assert!(review.update("changed").warnings.is_empty());
+    }
+
+    #[test]
+    fn default_limit_is_the_read_limit() {
+        let (_dir, review) = project();
+        assert_eq!(review.state_limit, MAX_STATE_BYTES);
     }
 }

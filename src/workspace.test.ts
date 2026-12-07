@@ -2,7 +2,7 @@
 // Núcleo falso: contracts/ipc.md.
 import { diagnosticCount } from "@codemirror/lint";
 import { EditorView } from "@codemirror/view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PreviewUpdate, ProjectInfo, ReviewUpdate } from "./ipc";
 import { reviewMarksOf } from "./review/marks";
 import { deferred, fakeCore, settle } from "./testing/fake-core";
@@ -984,6 +984,25 @@ describe("comentários (004, T031)", () => {
     expect(core.calls("create_thread")[0]?.args).toEqual({ path: "main.typ", from: 0, to: 12, body: "Fonte?" });
     expect(root.querySelector(".review-draft")).toBeNull();
     expect(root.querySelector(".review-card.is-active")?.getAttribute("data-thread-id")).toBe("t2");
+  });
+
+  it("depois de comentar, o foco volta ao editor (004, T055)", async () => {
+    const { root, ws } = reviewSetup({
+      list_threads: () => [THREAD],
+      create_thread: (a) => ({ ...THREAD, id: "t2", range: { from: a.from, to: a.to } }),
+    });
+    await ws.ready;
+    await ws.showProject(INFO);
+    ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
+    const focus = vi.spyOn(ws.editor()!.view, "focus");
+    commentBtn(root)!.click();
+    await settle();
+    const draft = root.querySelector<HTMLElement>(".review-draft")!;
+    const view = EditorView.findFromDOM(draft.querySelector<HTMLElement>(".cm-editor")!)!;
+    view.dispatch({ changes: { from: 0, insert: "Fonte?" } });
+    draft.querySelector<HTMLButtonElement>(".review-composer-send")!.click();
+    await settle();
+    expect(focus).toHaveBeenCalled();
   });
 
   it("sem nome, pede o nome antes do primeiro comentário", async () => {

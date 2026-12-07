@@ -20,13 +20,13 @@ estado CRDT) estar gravado com rename atômico (FR-023, FR-024).
 
 | Comando | Argumentos | Resposta | Erros |
 |---|---|---|---|
-| `create_thread` | `{ path, from, to, body }` | `Thread` | `no_display_name`, `empty_selection`, `bad_range`, `body_empty`, `body_too_long`, `out_of_scope`, `review_read_only`, `write_failed` |
+| `create_thread` | `{ path, from, to, body }` | `Thread` | `no_display_name`, `empty_selection`, `bad_range`, `body_empty`, `body_too_long`, `out_of_scope`, `review_read_only`, `state_too_large`, `write_failed` |
 | `reply` | `{ threadId, body }` | `Thread` | `not_found`, `body_empty`, `body_too_long`, `no_display_name`, `review_read_only`, `write_failed` |
 | `set_thread_status` | `{ threadId, status: "open" \| "resolved" }` | `Thread` | `not_found`, `no_display_name`, `review_read_only`, `write_failed` |
 | `delete_message` | `{ threadId, messageId }` | `Thread` | `not_found`, `forbidden`, `review_read_only`, `write_failed` |
 | `delete_thread` | `{ threadId, confirm: true }` | `{}` | `not_found`, `forbidden`, `confirmation_required`, `review_read_only`, `write_failed` |
 | `delete_resolved` | `{ confirm: true }` | `{ deleted: number }` | `forbidden`, `confirmation_required`, `review_read_only`, `write_failed` |
-| `reanchor_thread` | `{ threadId, path, from, to }` | `Thread` | `not_found`, `empty_selection`, `bad_range`, `out_of_scope`, `review_read_only`, `write_failed` |
+| `reanchor_thread` | `{ threadId, path, from, to }` | `Thread` | `not_found`, `empty_selection`, `bad_range`, `out_of_scope`, `review_read_only`, `state_too_large`, `write_failed` |
 | `list_threads` | `{ status: "open" \| "resolved" }` | `Thread[]` | — |
 | `known_names` | — | `string[]` | — |
 | `subscribe_review(channel)` | canal Tauri | recebe `ReviewUpdate` | — |
@@ -56,7 +56,7 @@ cada ação, após `edit_file` que mova âncoras (agregado, no máximo 1 por com
 projeto.
 
 `Warning` (`{ code, message, detail? }`): `review_json_invalid`, `review_json_newer`,
-`review_threads_skipped` (com `detail.count`), `crdt_state_invalid` (com `detail.path`).
+`review_threads_skipped` (com `detail.count`), `crdt_state_invalid` (com `detail.path`), `crdt_state_large` e `crdt_state_too_large` (com `detail.path` e `detail.bytes`; T062: o estado gravado passou de 80% do limite de 32 MiB, ou chegou a ele e não foi gravado).
 
 ## Outline
 

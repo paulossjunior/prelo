@@ -172,7 +172,7 @@ export interface Thread {
 }
 
 export interface ReviewWarning {
-  code: "review_json_invalid" | "review_json_newer" | "review_threads_skipped" | "crdt_state_invalid" | string;
+  code: "review_json_invalid" | "review_json_newer" | "review_threads_skipped" | "crdt_state_invalid" | "crdt_state_large" | "crdt_state_too_large" | string;
   message: string;
   detail?: { count?: number; path?: string } & Record<string, unknown>;
 }
@@ -228,6 +228,8 @@ export const ERROR_MESSAGES = {
   empty_selection: "Selecione um trecho do texto para comentar.",
   body_empty: "Escreva a mensagem antes de enviar.",
   body_too_long: "A mensagem passou do limite de 10.000 caracteres.",
+  state_too_large:
+    "Este arquivo chegou ao limite do histórico de âncoras dos comentários; não dá para criar comentários novos nele.",
   out_of_scope: "O trecho fica num arquivo fora da pasta do projeto; o comentário não foi criado.",
   review_read_only:
     "Os comentários deste projeto foram gravados por uma versão mais nova do Prelo e estão só para leitura.",

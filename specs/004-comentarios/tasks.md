@@ -175,11 +175,12 @@ final.
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T054 [P] Teste de desempenho em `src-tauri/tests/perf_review.rs` (`--release`, SC-005): 500 conversas em artigo de 40 páginas; criar/resolver/reabrir p95 ≤ 200 ms até o `ReviewUpdate`; prévia continua < 100 ms após edição
-- [ ] T055 [P] Acessibilidade em `src/review/panel.test.ts`: painel e abas navegáveis por teclado, `aria-selected`, foco volta ao editor após enviar, nomes acessíveis dos botões
-- [ ] T056 [P] Atualizar `docs/requisitos.md` (RF-16, RF-17, RF-43 e RF-04 com issue/US da 004), `docs/release-plan.md` (R2: épico, specs 004/005, Q-03/Q-05/Q-07 resolvidas) e `docs/arquitetura.md` §4 (arquivos `.prelo/crdt/`, PDF com comentários em 2 passagens) via agente `doc-tecnica`
+- [x] T054 [P] Teste de desempenho em `src-tauri/tests/perf_review.rs` (`--release`, SC-005): 500 conversas em artigo de 40 páginas; criar/resolver/reabrir p95 ≤ 200 ms até o `ReviewUpdate`; prévia continua < 100 ms após edição
+- [x] T055 [P] Acessibilidade em `src/review/panel.test.ts`: painel e abas navegáveis por teclado, `aria-selected`, foco volta ao editor após enviar, nomes acessíveis dos botões
+- [x] T056 [P] Atualizar `docs/requisitos.md` (RF-16, RF-17, RF-43 e RF-04 com issue/US da 004), `docs/release-plan.md` (R2: épico, specs 004/005, Q-03/Q-05/Q-07 resolvidas) e `docs/arquitetura.md` §4 (arquivos `.prelo/crdt/`, PDF com comentários em 2 passagens) via agente `doc-tecnica`
 - [ ] T057 Rodar `npm run verify` completo e o [quickstart.md](quickstart.md) no macOS; registrar evidência no épico
 - [x] T061 [US1] Menu "Revisão" na barra superior (`src/review/menu.ts`), pedido no teste manual de 2026-12-02: o painel começa escondido e o botão do cabeçalho do editor passava despercebido. Opções: mostrar/esconder comentários, comentar seleção, conversas abertas, conversas resolvidas; padrão menu button da WAI-ARIA. Testes em `src/workspace.test.ts` e `e2e/review.e2e.ts`
+- [x] T062 Limite do estado CRDT (decisão do dono, 2026-12-07; compactação fica para a R3): `save_doc` em `src-tauri/src/review/mod.rs` nunca grava `.prelo/crdt/<id>.yjs` acima de `MAX_STATE_BYTES` (o app recusaria o próprio arquivo ao abrir, com todas as conversas do arquivo sem trecho); acima de 80% avisa `crdt_state_large`; no limite mantém o arquivo anterior, avisa `crdt_state_too_large` e recusa comentário novo com `state_too_large`. Testes no módulo e em `src/ipc.test.ts`
 - [ ] T058 Revisão do agente `qa` (modo validar): princípios I–VI, cobertura de SC-001 a SC-008; veredito APROVADO/REPROVADO no épico
 
 ---

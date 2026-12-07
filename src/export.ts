@@ -18,7 +18,7 @@ export interface ExportOptions {
 export interface ExportHandle {
   /** Botão "Exportar PDF" (barra de cima). */
   readonly button: HTMLButtonElement;
-  /** Botão "Exportar PDF com comentários" (barra de cima, logo depois de `button`). */
+  /** Estado da ação "Exportar PDF com comentários" (o item fica no menu "Revisão"). */
   readonly commentsButton: HTMLButtonElement;
   /** Lista de erros da recusa (abaixo da barra). */
   readonly errors: HTMLElement;
@@ -100,6 +100,7 @@ export function mountExport(opts: ExportOptions): ExportHandle {
 
   async function exportWith(dialog: () => Promise<{ path: string } | null>, done: string) {
     if (button.disabled) return;
+    showErrors(null);
     busy = true;
     refresh();
     status.textContent = "";

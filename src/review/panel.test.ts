@@ -440,3 +440,104 @@ describe("apagar, excluir e reancorar (004, T043; FR-009, FR-017 a FR-019)", () 
 const tabOf = (c: HTMLElement, name: RegExp) =>
   [...c.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => name.test(t.textContent ?? ""));
 const settleUi = () => new Promise((r) => setTimeout(r, 0));
+
+describe("acessibilidade do painel (004, T055)", () => {
+  const tabs = (c: HTMLElement) => [...c.querySelectorAll<HTMLButtonElement>("[role=tab]")];
+  const key = (el: HTMLElement, k: string) =>
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+
+  it("abas ligadas ao painel: tablist com nome, aria-controls e aria-labelledby", async () => {
+    const { container } = await mount([thread()]);
+    const list = container.querySelector("[role=tablist]")!;
+    expect(list.getAttribute("aria-label")).toBe("Conversas");
+    const panel = container.querySelector<HTMLElement>("[role=tabpanel]")!;
+    const [open, resolved] = tabs(container);
+    expect(open!.getAttribute("aria-controls")).toBe(panel.id);
+    expect(resolved!.getAttribute("aria-controls")).toBe(panel.id);
+    expect(panel.getAttribute("aria-labelledby")).toBe(open!.id);
+    expect(panel.id).not.toBe("");
+    expect(open!.id).not.toBe(resolved!.id);
+  });
+
+  it("só a aba selecionada entra no Tab (tabindex móvel)", async () => {
+    const { container, panel } = await mount([thread()]);
+    const [open, resolved] = tabs(container);
+    expect(open!.tabIndex).toBe(0);
+    expect(resolved!.tabIndex).toBe(-1);
+    await panel.showTab("resolved");
+    expect(open!.tabIndex).toBe(-1);
+    expect(resolved!.tabIndex).toBe(0);
+    expect(container.querySelector("[role=tabpanel]")!.getAttribute("aria-labelledby")).toBe(resolved!.id);
+  });
+
+  it("setas, Home e End trocam de aba, movem o foco e atualizam aria-selected", async () => {
+    const { container, core } = await mount([thread()]);
+    const [open, resolved] = tabs(container);
+    open!.focus();
+    key(open!, "ArrowRight");
+    await settleAll();
+    expect(document.activeElement).toBe(resolved);
+    expect(resolved!.getAttribute("aria-selected")).toBe("true");
+    expect(open!.getAttribute("aria-selected")).toBe("false");
+    expect(core.calls("list_threads").at(-1)?.args).toEqual({ status: "resolved" });
+
+    key(resolved!, "ArrowRight"); // volta ao começo
+    await settleAll();
+    expect(document.activeElement).toBe(open);
+    key(open!, "ArrowLeft");
+    await settleAll();
+    expect(document.activeElement).toBe(resolved);
+    key(resolved!, "Home");
+    await settleAll();
+    expect(document.activeElement).toBe(open);
+    key(open!, "End");
+    await settleAll();
+    expect(document.activeElement).toBe(resolved);
+  });
+
+  it("botões repetidos em cada cartão têm nome que diz qual conversa", async () => {
+    const { container } = await mount([
+      thread({ id: "t1", quote: "revisão colaborativa", messages: [message({ can: { delete: true } })], can: { delete: true } }),
+      thread({ id: "t2", quote: "doze participantes" }),
+    ]);
+    const [first, second] = cards(container);
+    const name = (card: HTMLElement, cls: string) =>
+      card.querySelector<HTMLButtonElement>(cls)!.getAttribute("aria-label");
+    expect(name(first!, ".review-quote")).toBe("Ir ao trecho “revisão colaborativa” em main.typ");
+    expect(name(first!, ".review-reply-open")).toBe("Responder à conversa sobre “revisão colaborativa”");
+    expect(name(first!, ".review-resolve")).toBe("Resolver a conversa sobre “revisão colaborativa”");
+    expect(name(first!, ".review-delete-message")).toBe("Apagar a mensagem de Ana");
+    expect(name(second!, ".review-resolve")).toBe("Resolver a conversa sobre “doze participantes”");
+    // O texto visível continua curto.
+    expect(first!.querySelector(".review-resolve")!.textContent).toBe("Resolver");
+  });
+
+  it("depois de responder, o foco volta ao editor (onSent)", async () => {
+    let threads = [thread()];
+    const core = fakeCore({
+      list_threads: () => threads,
+      known_names: () => [],
+      reply: () => {
+        threads = [thread({ messages: [message(), message({ id: "m2", body: "Ok." })] })];
+        return threads[0];
+      },
+    });
+    const container = document.createElement("div");
+    document.body.append(container);
+    const onSent = vi.fn();
+    const panel = mountReviewPanel(container, { ipc: core.ipc, onOpenThread: vi.fn(), selection: () => null, onSent });
+    panels.push(panel);
+    await panel.refresh();
+    container.querySelector<HTMLButtonElement>(".review-reply-open")!.click();
+    const view = EditorView.findFromDOM(container.querySelector<HTMLElement>(".review-reply .cm-editor")!)!;
+    view.dispatch({ changes: { from: 0, insert: "Ok." } });
+    container.querySelector<HTMLButtonElement>(".review-composer-send")!.click();
+    await settleAll();
+    expect(core.calls("reply")).toHaveLength(1);
+    expect(onSent).toHaveBeenCalledTimes(1);
+  });
+});
+
+async function settleAll() {
+  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+}

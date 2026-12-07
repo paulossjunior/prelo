@@ -194,6 +194,7 @@ describe("erros do núcleo", () => {
     "forbidden",
     "confirmation_required",
     "owner_already_set",
+    "state_too_large",
   ];
 
   it.each(CODES)("%s tem mensagem em português", (code) => {
@@ -211,6 +212,7 @@ describe("erros do núcleo", () => {
     expect(errorMessage("body_too_long")).toMatch(/10\.000/);
     expect(errorMessage("review_read_only")).toMatch(/só para leitura/i);
     expect(errorMessage("forbidden")).toMatch(/permissão/i);
+    expect(errorMessage("state_too_large")).toMatch(/limite/i);
   });
 
   it("mensagens citam o problema em português", () => {
