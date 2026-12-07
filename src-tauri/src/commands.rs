@@ -597,11 +597,22 @@ impl AppState {
     /// diálogo nativo do núcleo (`create_project_dialog`) e pelos testes.
     ///
     /// Pasta não vazia → `folder_not_empty` sem escrever nada; o projeto aberto, se houver,
-    /// continua aberto em qualquer recusa.
+    /// continua aberto em qualquer recusa. Com nome de exibição, quem criou fica registrado
+    /// como dono em `.prelo/project.json` (FR-027 da 004).
     pub fn create_project(&self, folder: &Path) -> Result<ProjectInfo, String> {
         let root = crate::project::create::create_project(folder, EMBEDDED_TYPST)
             .map_err(|e| e.code().to_owned())?;
-        self.open_project(&root).map_err(|_| "not_found".to_owned())
+        let info = self
+            .open_project(&root)
+            .map_err(|_| "not_found".to_owned())?;
+        // FR-027 (004): quem cria o projeto no Prelo é o dono. Sem nome de exibição ainda, o
+        // dono é perguntado na primeira ação que exige dono.
+        if self.display_name().is_some() {
+            if let Err(e) = self.claim_ownership() {
+                eprintln!("prelo: dono do projeto novo não registrado: {e}");
+            }
+        }
+        Ok(info)
     }
 
     /// Abre o projeto em `root` (canonicalizada uma vez). Chamado pelo diálogo nativo do

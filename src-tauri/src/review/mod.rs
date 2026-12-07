@@ -198,6 +198,11 @@ impl ProjectReview {
         }
     }
 
+    /// O `.typ` existe na raiz como arquivo regular (link não conta, nem é seguido).
+    fn file_exists(&self, relative: &str) -> bool {
+        std::fs::symlink_metadata(self.root.join(relative)).is_ok_and(|m| m.file_type().is_file())
+    }
+
     fn state_path(&self, relative: &str) -> PathBuf {
         self.root
             .join(CRDT_DIR)
@@ -631,7 +636,9 @@ impl ProjectReview {
         let (range, detached) = match resolved {
             Some(Some((from, to))) => (Some(Span { from, to }), false),
             Some(None) => (None, true),
-            None => (None, false),
+            // Fora do editor: se o `.typ` não existe mais (excluído ou renomeado), o trecho
+            // também não; a conversa vira "trecho removido" e pode ser reancorada (FR-009).
+            None => (None, !self.file_exists(&thread.file)),
         };
         let me = actor.name;
         let can_delete_thread =
@@ -1915,5 +1922,29 @@ mod tests {
     fn default_limit_is_the_read_limit() {
         let (_dir, review) = project();
         assert_eq!(review.state_limit, MAX_STATE_BYTES);
+    }
+
+    #[test]
+    fn thread_of_a_deleted_or_renamed_file_is_detached() {
+        // Achado 3 do QA (T058); edge case da spec e FR-009.
+        let (dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let id = review
+            .create_thread(ANA, "main.typ", from, to, "a")
+            .unwrap()
+            .id;
+        let scope = Scope::new(dir.path()).unwrap();
+
+        // Arquivo existe e não está aberto no editor: não é "trecho removido".
+        let reopened = ProjectReview::load(&scope);
+        let view = reopened.view_of(&id, ANA).unwrap();
+        assert!(!view.detached, "{view:?}");
+
+        // Renomeado (o caminho antigo some): "trecho removido", e pode ser reancorado.
+        fs::rename(dir.path().join("main.typ"), dir.path().join("novo.typ")).unwrap();
+        let reopened = ProjectReview::load(&scope);
+        let view = reopened.view_of(&id, ANA).unwrap();
+        assert!(view.detached && view.range.is_none(), "{view:?}");
+        assert_eq!(view.path, "main.typ");
     }
 }
