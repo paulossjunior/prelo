@@ -9,7 +9,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const SITE = join(root, "site");
 const INDEX = "index.html";
 const TUTORIAL = "tutorial-comentarios.html";
-const PAGES = [INDEX, TUTORIAL];
+const REQUISITOS = "requisitos.html";
+const PAGES = [INDEX, TUTORIAL, REQUISITOS];
 const CSS = join(SITE, "estilo.css");
 const MAX_IMAGE_BYTES = 600 * 1024;
 /** HTML e CSS de uma página, sem imagens (as imagens têm o próprio limite). */
@@ -140,11 +141,13 @@ describe.each(PAGES)("site/%s: links e arquivos", (page) => {
     const missing = refs.filter((u) => !existsSync(join(SITE, decodeURIComponent(u.split(/[?#]/)[0] ?? ""))));
     expect(refs.length).toBeGreaterThan(0);
     expect(missing).toEqual([]);
+    const parsed = new Map<string, Document>(); // um parse por página: o requisitos.html cita a inicial ~150 vezes
     const badFragments = refs
       .filter((u) => /\.html#/.test(u))
       .filter((u) => {
         const [file, id] = u.split("#") as [string, string];
-        return !doc(file).getElementById(decodeURIComponent(id));
+        if (!parsed.has(file)) parsed.set(file, doc(file));
+        return !parsed.get(file)!.getElementById(decodeURIComponent(id));
       });
     expect(badFragments).toEqual([]);
   });
@@ -398,5 +401,64 @@ describe("site/tutorial-comentarios.html: tutorial de comentários", () => {
 
   it("volta para a página inicial", () => {
     expect(t().querySelector("a[href='index.html'], a[href^='index.html#']")).not.toBeNull();
+  });
+});
+
+describe("site/requisitos.html: requisitos e decisões em página própria", () => {
+  const r = () => doc(REQUISITOS);
+  const reqIds = (d: Document) => [...d.querySelectorAll("[id^='req-']")].map((e) => e.id);
+
+  it("tem o título Requisitos e decisões e as quatro tabelas com legenda", () => {
+    const d = r();
+    expect(text(d.querySelector("h1")?.textContent)).toBe("Requisitos e decisões");
+    const captions = [...d.querySelectorAll("main table.req-table caption")].map((c) => text(c.textContent));
+    expect(captions).toHaveLength(4);
+    for (const table of d.querySelectorAll("main table.req-table")) {
+      expect(table.querySelectorAll("thead th[scope='col']").length).toBeGreaterThan(0);
+      expect(table.querySelectorAll("tbody th[scope='row']").length).toBe(table.querySelectorAll("tbody tr").length);
+    }
+  });
+
+  it("guarda as linhas RF, RNF, D e Fluxo, que saíram da página inicial", () => {
+    const ids = reqIds(r());
+    for (const id of ["req-RF-01", "req-RF-54", "req-RNF-01", "req-RNF-05", "req-D-01", "req-D-14", "req-fluxo-6-1", "req-fluxo-6-2"]) {
+      expect(ids, id).toContain(id);
+    }
+    expect(doc().getElementById("requisitos")).not.toBeNull(); // ponteiro curto que ficou no lugar
+    expect(reqIds(doc())).toEqual([]);
+  });
+
+  it("todo código citado na página inicial aponta para requisitos.html", () => {
+    const d = doc();
+    expect(d.querySelectorAll("a[href^='#req-']")).toHaveLength(0);
+    const codes = [...d.querySelectorAll("a.req")]
+      .filter((a) => /^(RF|RNF|D)-\d+$|^fluxo /i.test(text(a.textContent)))
+      .map((a) => a.getAttribute("href") ?? "");
+    expect(codes.length).toBeGreaterThan(0);
+    expect(codes.filter((h) => !h.startsWith(`${REQUISITOS}#req-`))).toEqual([]);
+  });
+
+  it("a página inicial leva à página nova pelo menu e pelo ponteiro no lugar da seção", () => {
+    const d = doc();
+    expect(d.querySelector(`.site-nav a[href='${REQUISITOS}']`)).not.toBeNull();
+    expect(d.querySelector("a[href='#requisitos']")).toBeNull();
+    expect(d.querySelector(`#requisitos a[href='${REQUISITOS}']`)).not.toBeNull();
+  });
+
+  it("a coluna Onde aparece no site volta para seções da página inicial", () => {
+    const where = [...r().querySelectorAll("main table.req-table td a[href]")].map((a) => a.getAttribute("href") ?? "");
+    expect(where.length).toBeGreaterThan(0);
+    expect(where.filter((h) => !h.startsWith(`${INDEX}#`))).toEqual([]);
+  });
+
+  it("o menu volta para as seções da página inicial", () => {
+    const nav = [...r().querySelectorAll(".site-nav a")].map((a) => a.getAttribute("href"));
+    for (const h of [`${INDEX}#inicio`, `${INDEX}#telas`, `${INDEX}#manual`, `${INDEX}#contribuir`]) expect(nav).toContain(h);
+  });
+
+  it("aponta para o texto oficial em docs/ no GitHub", () => {
+    const hrefs = [...r().querySelectorAll("main a")].map((a) => a.getAttribute("href") ?? "");
+    expect(hrefs.some((h) => h.endsWith("/docs/requisitos.md"))).toBe(true);
+    expect(hrefs.some((h) => h.endsWith("/docs/adrs.md"))).toBe(true);
   });
 });
