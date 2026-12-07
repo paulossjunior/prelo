@@ -162,6 +162,14 @@ jobs:
           PRELO_PERF_LIMIT_MS: "250"
         run: cargo test --release --manifest-path src-tauri/Cargo.toml --features perf --test perf_preview -- --nocapture --test-threads=1
 
+      # Revisão com 500 conversas num artigo de 40 páginas (004, T054; SC-005): criar, resolver
+      # e reabrir até o ReviewUpdate em p95 ≤ 200 ms; a prévia segue dentro da guarda de 250 ms.
+      - name: Teste de desempenho da revisão (release)
+        env:
+          PRELO_PERF_REVIEW_LIMIT_MS: "200"
+          PRELO_PERF_LIMIT_MS: "250"
+        run: cargo test --release --manifest-path src-tauri/Cargo.toml --features perf --test perf_review -- --nocapture --test-threads=1
+
   # Equivalência com o `typst` de linha de comando (T070; FR-031, SC-005): o PDF do Prelo e o do
   # `typst` 0.15.1, com o mesmo conjunto de fontes, renderizados e comparados página a página
   # (src-tauri/tests/equivalence.rs e review_typ_pure.rs da 004, feature `equivalence`). O
