@@ -163,11 +163,11 @@ final.
 
 **Independent Test**: spec US5.
 
-- [ ] T049 [P] [US5] Testes em `src-tauri/tests/review_pdf.rs` (SC-007, FR-028, FR-029): com a fixture, o PDF gerado tem uma nota por conversa aberta na página do trecho (extrair texto das notas do documento sintético antes do PDF), nenhuma resolvida ou `detached`; `.typ`, `review.json` e PDF final byte a byte iguais antes/depois; com erro de compilação → `compile_errors`
-- [ ] T050 [P] [US5] Teste de segurança em `src-tauri/tests/review_pdf.rs`: mensagens com sintaxe Typst (`#import`, `#read("/etc/passwd")`, `]`, `$`), caracteres de controle e 10.000 caracteres aparecem literais e não executam nem quebram a compilação (FR-014); documento sintético não lê arquivo do disco
-- [ ] T051 [US5] Implementar `src-tauri/src/review/pdf.rs` ([research.md R9](research.md), ou fallback SVG conforme T001): passagem 1 reaproveita `src-tauri/src/compile/export.rs` e o mapeamento de `jump_from_cursor`; passagem 2 em World sintético só com bytes em memória; notas como `str` escapado; empilhamento e página de continuação; até T049 e T050 passarem
-- [ ] T052 [US5] Registrar `export_pdf_with_comments_dialog` em `src-tauri/src/commands.rs` e capability
-- [ ] T053 [P] [US5] Testes em `src/export.test.ts`, depois ação "Exportar PDF com comentários" em `src/export.ts`, com a mesma lista de erros do PDF final
+- [x] T049 [P] [US5] Testes em `src-tauri/tests/review_pdf.rs` (SC-007, FR-028, FR-029): com a fixture, o PDF gerado tem uma nota por conversa aberta na página do trecho (extrair texto das notas do documento sintético antes do PDF), nenhuma resolvida ou `detached`; `.typ`, `review.json` e PDF final byte a byte iguais antes/depois; com erro de compilação → `compile_errors`
+- [x] T050 [P] [US5] Teste de segurança em `src-tauri/tests/review_pdf.rs`: mensagens com sintaxe Typst (`#import`, `#read("/etc/passwd")`, `]`, `$`), caracteres de controle e 10.000 caracteres aparecem literais e não executam nem quebram a compilação (FR-014); documento sintético não lê arquivo do disco
+- [x] T051 [US5] Implementar `src-tauri/src/review/pdf.rs` ([research.md R9](research.md), ou fallback SVG conforme T001): passagem 1 reaproveita `src-tauri/src/compile/export.rs` e o mapeamento de `jump_from_cursor`; passagem 2 em World sintético só com bytes em memória; notas como `str` escapado; empilhamento e página de continuação; até T049 e T050 passarem
+- [x] T052 [US5] Registrar `export_pdf_with_comments_dialog` em `src-tauri/src/commands.rs` e capability
+- [x] T053 [P] [US5] Testes em `src/export.test.ts`, depois ação "Exportar PDF com comentários" em `src/export.ts`, com a mesma lista de erros do PDF final
 
 **Checkpoint**: todas as histórias funcionais.
 
