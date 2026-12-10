@@ -64,7 +64,19 @@ describe("comentários (004, US1)", () => {
     await option.waitForExist({ timeout: 5_000 });
     // A primeira sugestão já vem selecionada; Enter escolhe, como no teclado.
     await expect(option).toHaveAttribute("aria-selected", "true");
+    // O autocompletar ignora Enter nos primeiros 75 ms da lista (`interactionDelay` do
+    // CodeMirror, contra escolha acidental): Enter cedo vira quebra de linha (#414).
+    await browser.pause(200);
     await browser.keys("Enter");
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () =>
+            document.querySelector(".review-card .review-composer .cm-content")?.textContent?.includes("@{Ana}") ??
+            false,
+        ),
+      { timeout: 5_000, timeoutMsg: "Enter não escolheu a sugestão @Ana" },
+    );
     await browser.keys(" confere?");
     await $(".review-card .review-composer-send").click();
 
