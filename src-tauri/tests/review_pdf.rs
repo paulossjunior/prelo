@@ -437,6 +437,25 @@ fn mensagem_com_sintaxe_typst_sai_literal() {
     assert!(doc.pages()[0].frame.width().to_pt() > 100.0);
 }
 
+/// #413: menção gravada sai como `@nome`, como no painel; `@{x}` de nome desconhecido (não está
+/// em `mentions`) fica como foi escrito.
+#[test]
+fn mencao_sai_como_no_painel() {
+    let s = Session::open();
+    s.comment(
+        "main.typ",
+        "reduzem retrabalho",
+        "veja @{Ana} e @{Zé} depois",
+    );
+    let doc = s.composed();
+    assert!(
+        !pages_with(&doc, "veja @Ana e @{Zé} depois").is_empty(),
+        "{:?}",
+        page_texts(&doc)
+    );
+    assert!(pages_with(&doc, "@{Ana}").is_empty());
+}
+
 #[test]
 fn caracteres_de_controle_e_mensagem_longa_nao_quebram() {
     let s = Session::open();

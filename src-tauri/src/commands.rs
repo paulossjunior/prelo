@@ -1469,6 +1469,7 @@ impl AppState {
                             author: m.author,
                             at: m.at,
                             body: m.body,
+                            mentions: m.mentions,
                             deleted: m.deleted,
                         })
                         .collect(),

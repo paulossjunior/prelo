@@ -39,6 +39,8 @@ pub struct NoteMessage {
     /// Data e hora em RFC 3339 (UTC), como em `review.json`.
     pub at: String,
     pub body: String,
+    /// Nomes mencionados gravados na mensagem: só esses `@{nome}` viram menção (#413).
+    pub mentions: Vec<String>,
     pub deleted: bool,
 }
 
@@ -111,7 +113,14 @@ struct NoteData {
 struct MessageData {
     author: String,
     at: String,
-    body: String,
+    body: Vec<Part>,
+}
+
+/// Trecho do corpo de uma mensagem: texto comum ou menção (`@nome`, destacada).
+#[derive(Debug, Serialize, PartialEq, Eq)]
+struct Part {
+    text: String,
+    mention: bool,
 }
 
 /// Notas por página, em ordem de altura, numeradas em ordem de leitura.
@@ -162,13 +171,59 @@ fn note_data(n: usize, x: f64, y: f64, note: Note) -> NoteData {
                 author: clean(&m.author),
                 at: when(&m.at),
                 body: if m.deleted {
-                    "(mensagem apagada)".into()
+                    vec![Part {
+                        text: "(mensagem apagada)".into(),
+                        mention: false,
+                    }]
                 } else {
-                    clean(&m.body)
+                    parts(&clean(&m.body), &m.mentions)
                 },
             })
             .collect(),
     }
+}
+
+/// Corpo em trechos, como o painel mostra: `@{nome}` com `nome` em `mentions` vira a menção
+/// `@nome`; qualquer outro `@{…}` fica como foi escrito.
+fn parts(body: &str, mentions: &[String]) -> Vec<Part> {
+    let mut out = Vec::new();
+    let mut plain = String::new();
+    let mut rest = body;
+    while let Some(start) = rest.find("@{") {
+        let after = &rest[start + 2..];
+        let name = after
+            .find(['}', '{', '\n'])
+            .filter(|&end| after[end..].starts_with('}'))
+            .map(|end| &after[..end]);
+        match name {
+            Some(name) if !name.is_empty() && mentions.iter().any(|m| m == name) => {
+                plain.push_str(&rest[..start]);
+                if !plain.is_empty() {
+                    out.push(Part {
+                        text: std::mem::take(&mut plain),
+                        mention: false,
+                    });
+                }
+                out.push(Part {
+                    text: format!("@{name}"),
+                    mention: true,
+                });
+                rest = &after[name.len() + 1..];
+            }
+            _ => {
+                plain.push_str(&rest[..start + 2]);
+                rest = after;
+            }
+        }
+    }
+    plain.push_str(rest);
+    if !plain.is_empty() || out.is_empty() {
+        out.push(Part {
+            text: plain,
+            mention: false,
+        });
+    }
+    out
 }
 
 /// Texto sem caracteres de controle nem de direção do texto (só a quebra de linha fica).
@@ -226,7 +281,9 @@ const SOURCE: &str = r##"
       text(weight: "bold", m.author)
       text(fill: luma(90), " · " + m.at)
       linebreak()
-      text(m.body)
+      for p in m.body {
+        if p.mention { text(weight: "bold", fill: accent, p.text) } else { text(p.text) }
+      }
     }
   },
 )
@@ -376,6 +433,55 @@ mod tests {
     fn clean_tira_controle_e_direcao_mas_mantem_quebra() {
         assert_eq!(clean("a\u{0}b\u{7}c\u{1b}d\u{202e}e\nf\tg"), "abcde\nfg");
         assert_eq!(clean("#import \"x\": *"), "#import \"x\": *");
+    }
+
+    fn plain(text: &str) -> Part {
+        Part {
+            text: text.into(),
+            mention: false,
+        }
+    }
+
+    fn mention(text: &str) -> Part {
+        Part {
+            text: text.into(),
+            mention: true,
+        }
+    }
+
+    #[test]
+    fn parts_troca_so_mencoes_gravadas() {
+        let ana = vec!["Ana".to_owned()];
+        assert_eq!(
+            parts("oi @{Ana}, veja @{Zé}", &ana),
+            vec![plain("oi "), mention("@Ana"), plain(", veja @{Zé}")]
+        );
+        assert_eq!(parts("@{Ana}", &ana), vec![mention("@Ana")]);
+        assert_eq!(
+            parts("@{Ana}@{Ana} fim", &ana),
+            vec![mention("@Ana"), mention("@Ana"), plain(" fim")]
+        );
+        assert_eq!(parts("sem menção", &[]), vec![plain("sem menção")]);
+        assert_eq!(parts("", &[]), vec![plain("")]);
+    }
+
+    #[test]
+    fn parts_nao_quebra_com_chaves_soltas() {
+        let ana = vec!["Ana".to_owned()];
+        for body in [
+            "@{",
+            "@{Ana",
+            "@{}",
+            "@{{Ana}}",
+            "@{A\nna}",
+            "a @{ b } @{Ana",
+        ] {
+            let joined: String = parts(body, &ana).into_iter().map(|p| p.text).collect();
+            assert_eq!(joined, body, "{body:?}");
+        }
+        // Como a regex do painel (`@\{([^{}\n]+)\}`): `@{{Ana}}` não tem menção.
+        assert_eq!(parts("x @{{Ana}}", &ana), vec![plain("x @{{Ana}}")]);
+        assert_eq!(parts("@{@{Ana}", &ana), vec![plain("@{"), mention("@Ana")]);
     }
 
     #[test]
