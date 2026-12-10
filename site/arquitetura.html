@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquitetura · Prelo</title>
+<meta name="description" content="Prelo: diagrama da arquitetura do código atual, com os componentes do núcleo Rust, a interface, as fronteiras de confiança e o caminho da tecla digitada até a prévia.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html">Prelo<span>.</span></a>
+    <nav class="site-nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html#inicio">Início</a></li>
+        <li><a href="index.html#telas">Telas</a></li>
+        <li><a href="index.html#manual">Manual</a></li>
+        <li><a href="requisitos.html">Requisitos</a></li>
+        <li><a href="arquitetura.html" aria-current="page">Arquitetura</a></li>
+        <li><a href="index.html#contribuir">Contribuir</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="conteudo" tabindex="-1">
+  <div class="wrap doc-page">
+    <p class="eyebrow">Documentação · como o app é montado</p>
+    <h1>Arquitetura</h1>
+    <p class="lede">O Prelo é um app desktop Tauri: a interface roda numa webview, e o compilador Typst, a prévia e a revisão rodam num núcleo em Rust, no mesmo processo. O diagrama mostra o que já existe no código hoje. O texto completo, com o que ainda está planejado, está em <a href="https://github.com/paulossjunior/prelo/blob/main/docs/arquitetura.md" rel="noopener">docs/arquitetura.md</a> no GitHub.</p>
+
+    <figure class="screen" id="diagrama">
+      <a href="img/arquitetura-atual.svg"><img class="shot" src="img/arquitetura-atual.svg" width="1229" height="968" alt="Diagrama da arquitetura atual do Prelo. À esquerda, a Interface (webview), dentro da fronteira Webview não confiável, com CSP e acesso só a eventos. No centro, a fronteira Núcleo Rust (processo Tauri) com Comandos IPC e AppState, Regra de escopo, Agenda de compilação, ProjectWorld, PreviewHub, Serviço de linguagem, Núcleo de revisão, Exportação PDF e Pacotes e plugins. Fora do núcleo: Pasta do projeto, Dados locais do app, packages.typst.org e Diálogos nativos. O caminho principal, em verde, vai da interface pelos comandos IPC à agenda de compilação, ao ProjectWorld e ao PreviewHub, que devolve a prévia para a interface." loading="lazy" decoding="async"></a>
+      <figcaption>
+        <h2>O que já está no código</h2>
+        <p>Clique na imagem para abri-la em tamanho real. Cada componente foi tirado do código, com arquivo e linha de origem; git e a conexão direta entre computadores ainda não existem e por isso não aparecem.</p>
+      </figcaption>
+    </figure>
+
+    <h2 id="caminho">Caminho principal: da tecla à prévia</h2>
+    <ol>
+      <li>O editor manda cada alteração ao núcleo com o comando <code>edit_file</code>.</li>
+      <li>A agenda de compilação guarda no máximo um pedido na fila e compila o artigo no ProjectWorld, com o Typst embutido.</li>
+      <li>O PreviewHub transforma as páginas em SVG, calcula um código (hash) por página e avisa a interface do que mudou.</li>
+      <li>A interface pede com <code>page_svg</code> só as páginas cujo código mudou.</li>
+    </ol>
+
+    <h2 id="fronteiras">Fronteiras de confiança</h2>
+    <ul>
+      <li>A webview não acessa arquivos nem abre diálogos: só escuta eventos do núcleo, com uma política de segurança (CSP) estrita.</li>
+      <li>O compilador só lê arquivos dentro da pasta do projeto, pela Regra de escopo (<a class="req" href="requisitos.html#req-RF-08" title="O compilador só lê arquivos regulares dentro da pasta do projeto.">RF-08</a>).</li>
+      <li>Arquivos .typ, review.json, .yjs, pacotes @preview e plugins WASM são tratados como entrada não confiável. Pacotes vêm de packages.typst.org por HTTPS, e plugins precisam de aprovação.</li>
+    </ul>
+
+    <h2 id="simplificacoes">O que o diagrama simplifica</h2>
+    <ul>
+      <li>O <code>review.json</code> e os arquivos <code>.yjs</code> são gravados direto pelo núcleo de revisão, depois de conferir que <code>.prelo</code> é uma pasta de verdade, sem passar pela Regra de escopo.</li>
+      <li>O PDF exportado vai para o caminho escolhido no diálogo de salvar, que pode ficar fora do projeto.</li>
+    </ul>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p><strong>Prelo</strong> · em desenvolvimento · <a href="https://github.com/paulossjunior/prelo" rel="noopener">código no GitHub</a> · <a href="index.html">página inicial</a></p>
+    <p>Licença: <code>MIT OR Apache-2.0</code>, à sua escolha. Textos completos em <a href="https://github.com/paulossjunior/prelo/blob/main/LICENSE-MIT" rel="noopener">LICENSE-MIT</a> e <a href="https://github.com/paulossjunior/prelo/blob/main/LICENSE-APACHE" rel="noopener">LICENSE-APACHE</a>.</p>
+    <p class="colophon">Diagrama gerado com o <a href="https://github.com/tt-a1i/archify" rel="noopener">Archify</a> a partir do código.</p>
+  </div>
+</footer>
+</body>
+</html>
