@@ -946,6 +946,43 @@ describe("comentários (004, T031)", () => {
     expect(warn?.hidden).toBe(true);
   });
 
+  // #412: o núcleo manda o `loaded` (com o aviso de review.json ilegível) dentro de
+  // open_project, antes de o diálogo voltar. A troca de projeto não pode apagá-lo.
+  for (const [label, btn, cmd] of [
+    ["Abrir projeto", /Abrir projeto/, "open_project_dialog"],
+    ["Novo projeto", /Novo projeto/, "create_project_dialog"],
+  ] as const) {
+    it(`${label}: aviso e contagem entregues durante o diálogo continuam`, async () => {
+      const message = "Os comentários não puderam ser lidos (.prelo/review.json inválido).";
+      let pushReview: (u: ReviewUpdate) => void = () => {};
+      const { core, root, ws } = reviewSetup({
+        [cmd]: () => {
+          pushReview(reviewUpdate({ warnings: [{ code: "review_json_invalid", message }] }));
+          return cmd === "open_project_dialog" ? INFO : NEW_INFO;
+        },
+      });
+      pushReview = (u) => core.pushReview(u);
+      await ws.ready;
+      button(root, btn)!.click();
+      await settle();
+      const warn = root.querySelector<HTMLElement>(".ws-status .ws-review-warn");
+      expect(warn?.hidden).toBe(false);
+      expect(warn?.textContent).toContain(message);
+      expect(reviewToggle(root)?.textContent).toContain("1");
+    });
+  }
+
+  it("aviso do projeto anterior não volta ao abrir outro projeto", async () => {
+    const { core, root, ws } = reviewSetup();
+    await ws.ready;
+    await ws.showProject(INFO);
+    core.pushReview(reviewUpdate({ warnings: [{ code: "review_json_invalid", message: "antigo" }] }));
+    await settle();
+    button(root, /Abrir projeto/)!.click();
+    await settle();
+    expect(root.querySelector<HTMLElement>(".ws-status .ws-review-warn")?.hidden).toBe(true);
+  });
+
   it("Comentar fica desativado sem seleção; o atalho avisa", async () => {
     const { root, ws } = reviewSetup();
     await ws.ready;

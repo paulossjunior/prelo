@@ -34,6 +34,7 @@ import {
   type OutlineItem,
   type PreviewUpdate,
   type ProjectInfo,
+  type ReviewUpdate,
   type SourcePosition,
 } from "./ipc";
 import { mountPanes, type PanesHandle } from "./panes";
@@ -251,6 +252,11 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   let last: PreviewUpdate | null = null;
   /** Conta as `PreviewUpdate` recebidas: diz se alguma chegou durante a abertura de um projeto. */
   let updateSeq = 0;
+  /** O mesmo para `ReviewUpdate`: o `loaded` do projeto novo chega dentro de open_project (#412). */
+  let lastReview: ReviewUpdate | null = null;
+  let reviewSeq = 0;
+  /** Contadores antes de pedir ao núcleo outro projeto; ver `showProject`. */
+  const mark = () => ({ preview: updateSeq, review: reviewSeq });
   let opening = 0;
   const observers = new Set<(u: PreviewUpdate) => void>();
   const stops: (() => void)[] = [];
@@ -310,6 +316,12 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
         errors === 0 ? " A compilação falhou" : ` ${errors} ${errors === 1 ? "erro" : "erros"} no documento`,
       );
     }
+  }
+
+  function onReviewUpdate(u: ReviewUpdate) {
+    review.onUpdate(u);
+    // A contagem por seção do outline muda com as conversas e com edições (004, FR-013).
+    void outline.refresh();
   }
 
   function onUpdate(u: PreviewUpdate) {
@@ -406,15 +418,17 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   }
 
   /**
-   * `since`: valor de `updateSeq` antes de pedir ao núcleo o projeto. O núcleo já compila o
+   * `since`: contadores (`mark()`) antes de pedir ao núcleo o projeto. O núcleo já compila o
    * projeto novo ao abri-lo, e um erro (sintaxe, pacote indisponível sem rede) volta em poucos
    * ms, antes do diálogo ou de `closeEditor`. Essa atualização é reaplicada depois da limpeza;
-   * sem isso a barra ficava em "Compilando…" para sempre, com ERROS 0.
+   * sem isso a barra ficava em "Compilando…" para sempre, com ERROS 0. O `loaded` da revisão,
+   * com contagens e avisos como `review_json_invalid`, também chega antes e volta igual (#412).
    */
-  async function showProject(next: ProjectInfo, since = updateSeq) {
+  async function showProject(next: ProjectInfo, since = mark()) {
     const ticket = ++opening;
     await closeEditor();
-    const early = updateSeq > since ? last : null;
+    const early = updateSeq > since.preview ? last : null;
+    const earlyReview = reviewSeq > since.review ? lastReview : null;
     info = next;
     last = null;
     problems.update([]);
@@ -441,6 +455,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
     saveEl.textContent = "";
     saveBtn.disabled = true;
     if (early) onUpdate(early);
+    if (earlyReview) onReviewUpdate(earlyReview);
     renderProject();
     await tree.refresh();
     if (ticket !== opening) return;
@@ -453,7 +468,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
 
   async function openProject() {
     let next: ProjectInfo | null;
-    const since = updateSeq;
+    const since = mark();
     try {
       next = await ipc.openProjectDialog();
     } catch (err) {
@@ -466,7 +481,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   /** "Novo projeto" (US6): pasta não vazia → aviso `folder_not_empty`, nada muda. */
   async function createProject() {
     let next: ProjectInfo | null;
-    const since = updateSeq;
+    const since = mark();
     try {
       next = await ipc.createProjectDialog();
     } catch (err) {
@@ -636,9 +651,9 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
     // Núcleo sem comentários (versão antiga ou teste) não impede o resto da área.
     ipc
       .subscribeReview((u) => {
-        review.onUpdate(u);
-        // A contagem por seção do outline muda com as conversas e com edições (004, FR-013).
-        void outline.refresh();
+        reviewSeq += 1;
+        lastReview = u;
+        onReviewUpdate(u);
       })
       .catch((err: unknown) =>
       console.warn("comentários: sem assinatura da revisão", err),
