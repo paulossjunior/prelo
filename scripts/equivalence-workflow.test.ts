@@ -48,6 +48,13 @@ describe("job equivalence", () => {
     expect(install?.run).toContain("PRELO_TYPST_CLI=");
   });
 
+  it("extrai o .zip sem depender do unzip, que o Git Bash do runner Windows não tem mais", () => {
+    const install = (ci().jobs.equivalence.steps as Step[]).find((s) => s.run?.includes("releases/download"));
+    const zipLine = install?.run?.split("\n").find((l) => l.trim().startsWith("*.zip)")) ?? "";
+    expect(zipLine).toContain("7z x");
+    expect(zipLine).toMatch(/command -v unzip/);
+  });
+
   it("roda o teste com a feature e exige o CLI", () => {
     const steps = ci().jobs.equivalence.steps as Step[];
     const test = steps.find((s) => s.run?.includes("--features equivalence"));
