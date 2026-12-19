@@ -277,16 +277,23 @@ describe("site/index.html: honestidade e licença", () => {
     expect(hrefs.some((h) => h.endsWith("LICENSE-APACHE"))).toBe(true);
   });
 
-  it("oferece a v0.1.0 publicada, avisando que é só o esqueleto e não é assinada", () => {
+  it("oferece a v1.0.0 publicada, dizendo o que ela não tem e que não é assinada", () => {
     const d = doc();
-    const cta = [...d.querySelectorAll("a")].find((a) => /Baixar a v0\.1\.0/.test(a.textContent ?? ""));
+    const cta = [...d.querySelectorAll("a")].find((a) => /Baixar a v1\.0\.0/.test(a.textContent ?? ""));
     expect(cta?.getAttribute("href")).toBe("https://github.com/paulossjunior/prelo/releases/latest");
     expect(html()).not.toMatch(/Downloads: em breve/);
     const note = d.getElementById("nota-download")?.textContent ?? "";
-    expect(note).toMatch(/esqueleto/);
+    expect(note).toMatch(/não tem comentários nem colaboração/);
     expect(note).toMatch(/não é assinado/);
-    const notes = d.querySelector("#nota-download a[href$='/releases/tag/v0.1.0']");
+    const notes = d.querySelector("#nota-download a[href$='/releases/tag/v1.0.0']");
     expect(notes).not.toBeNull();
+  });
+
+  it("não diz mais que o editor não existe nem fala da v0.1.0 como atual", () => {
+    const body = text(doc().body.textContent);
+    expect(body).not.toMatch(/editor ainda não existe|Ainda não dá para escrever/);
+    expect(body).not.toMatch(/versão publicada hoje \(v0\.1\.0\)/);
+    expect(body).not.toMatch(/Prelo 0\.1\.0/);
   });
 
   it("liga ao tutorial de comentários, marcado como próxima versão", () => {

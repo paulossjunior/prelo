@@ -41,16 +41,16 @@
       <p class="lede">O Prelo é um editor desktop, em construção, para quem escreve artigos científicos a várias mãos. Coautores vão poder sugerir, comentar e aceitar mudanças no mesmo arquivo <code>.typ</code>, com a prévia do PDF ao lado. O texto vai de um computador ao outro sem passar por um servidor que o guarde.</p>
 
       <div class="status" role="note" aria-label="Estado do projeto">
-        <p><strong>Estado do projeto: em desenvolvimento. Ainda não dá para escrever artigos com ele.</strong></p>
-        <p>Existe hoje o esqueleto do app (uma janela que mostra versão e sistema, a suíte de testes e a auditoria de dependências) e o pipeline que gera os instaladores. O editor local está em andamento. Compilador, colaboração e revisão são <em>planejados</em>. Tudo o que esta página descreve no futuro ainda não existe.</p>
+        <p><strong>Estado do projeto: em desenvolvimento. A v1.0.0 já permite escrever um artigo sozinho, com prévia e PDF.</strong></p>
+        <p>A 1.0.0 é o editor local: editor de Typst com realce, autocompletar e erros explicados, prévia ao lado que muda enquanto você digita, compilador embutido (sem precisar do <code>typst</code> instalado), navegação entre código e prévia, bibliografia e figuras, e exportação do PDF. Comentários estão em andamento. Colaboração em tempo real, modo sugestão e papéis são <em>planejados</em>: o que esta página descreve sobre eles ainda não existe.</p>
       </div>
 
       <div class="cta">
         <a class="btn btn-primary" href="https://github.com/paulossjunior/prelo" rel="noopener">Ver o código no GitHub</a>
-        <a class="btn btn-secondary" href="https://github.com/paulossjunior/prelo/releases/latest" rel="noopener">Baixar a v0.1.0 <small>(abre a página da versão no GitHub)</small></a>
+        <a class="btn btn-secondary" href="https://github.com/paulossjunior/prelo/releases/latest" rel="noopener">Baixar a v1.0.0 <small>(abre a página da versão no GitHub)</small></a>
       </div>
 
-      <p class="note" id="nota-download">A v0.1.0 é só o esqueleto: a janela abre e mostra a versão, mas o editor ainda não existe. Há instaladores para macOS, Windows e Linux (<a class="req" href="requisitos.html#req-RNF-01" title="Plataformas: macOS, Windows e Linux.">RNF-01</a>). O app não é assinado, então macOS e Windows mostram um aviso ao abrir. As <a href="https://github.com/paulossjunior/prelo/releases/tag/v0.1.0" rel="noopener">notas da versão</a> explicam como abrir e como conferir o checksum.</p>
+      <p class="note" id="nota-download">A v1.0.0 é para escrever sozinho: ainda não tem comentários nem colaboração. Há instaladores para macOS, Windows e Linux (<a class="req" href="requisitos.html#req-RNF-01" title="Plataformas: macOS, Windows e Linux.">RNF-01</a>). O app não é assinado, então macOS e Windows mostram um aviso ao abrir. As <a href="https://github.com/paulossjunior/prelo/releases/tag/v1.0.0" rel="noopener">notas da versão</a> explicam como abrir e como conferir o checksum.</p>
     </div>
 
     <h2 id="problema">O problema: a revisão a várias mãos</h2>
@@ -101,13 +101,14 @@
     </div>
 
     <h2 id="roteiro" class="sec-gap">Estado e roteiro</h2>
-    <p>O plano tem cinco fases. A base está pronta e a fase 1 começou; as demais ainda não.</p>
+    <p>O plano tem cinco fases. A base e a fase 1 estão prontas, e a fase 2 começou; as demais ainda não.</p>
     <ol class="roadmap">
       <li class="done"><span class="st">Pronto</span> <strong>Esqueleto do app</strong> (feature 001): janela Tauri, núcleo em Rust, testes em três sistemas, auditoria de licenças e trava de push.</li>
       <li class="done"><span class="st">Pronto</span> <strong>Pipeline de release</strong> (feature 002): uma tag de versão na <code>main</code> gera os instaladores para macOS, Windows e Linux, com checksums, numa release em rascunho que o dono revisa e publica.</li>
       <li class="done"><span class="st">Publicado</span> <strong>v0.1.0</strong>: primeira versão pública, com o esqueleto do app. <a href="https://github.com/paulossjunior/prelo/releases/tag/v0.1.0" rel="noopener">Notas da versão</a>.</li>
-      <li class="doing"><span class="st">Em andamento</span> <strong>1. Editor local</strong> (feature 003): editor de código, prévia ao lado e sincronização entre código e prévia. Especificação e plano em revisão.</li>
-      <li class="next"><span class="st">Planejado</span> <strong>2. Comentários e histórico</strong>: comentários, commit e push pelo app, versões nomeadas, Salvar sincronizando pelo git.</li>
+      <li class="done"><span class="st">Pronto</span> <strong>1. Editor local</strong> (feature 003): editor de código, prévia ao lado, compilador embutido, sincronização entre código e prévia, bibliografia e figuras, exportar PDF.</li>
+      <li class="done"><span class="st">Publicado</span> <strong>v1.0.0</strong>: o editor local. <a href="https://github.com/paulossjunior/prelo/releases/tag/v1.0.0" rel="noopener">Notas da versão</a>.</li>
+      <li class="doing"><span class="st">Em andamento</span> <strong>2. Comentários e histórico</strong>: comentários (feature 004, em teste), depois commit e push pelo app, versões nomeadas, Salvar sincronizando pelo git.</li>
       <li class="next"><span class="st">Planejado</span> <strong>3. Tempo real sem servidor</strong>: rede local e internet, convite por código, cursores e presença, fila offline.</li>
       <li class="next"><span class="st">Planejado</span> <strong>4. Modo sugestão</strong>: aceitar e rejeitar, prévia com marcações, aviso de sugestão que não compila, PDF de diferenças.</li>
       <li class="next"><span class="st">Planejado</span> <strong>5. Papéis e convites</strong>: revisor e leitor, aprovação de entrada, remoção de participantes, notificações.</li>
@@ -229,14 +230,13 @@
 
       <ol class="steps">
         <li>
-          <strong>Instale e abra o Prelo.</strong> A versão publicada hoje (v0.1.0) ainda não tem o editor; este passo vale a partir da versão que trouxer a fase 1. Na primeira abertura, digite seu nome e escolha uma cor. O app cria sua chave; não há conta nem senha.
+          <strong>Instale e abra o Prelo.</strong> Baixe a v1.0.0 (ou mais nova) na <a href="https://github.com/paulossjunior/prelo/releases/latest" rel="noopener">página de versões</a>. Não há conta nem senha.
         </li>
         <li>
-          <strong>Crie o projeto.</strong> Na tela inicial, escolha <em>Novo projeto Typst</em>. Dê o nome <code>meu-artigo</code>.
-          <br><span class="note">Pasta padrão, conteúdo inicial do projeto e se o app já cria o repositório git: <span class="tbd">a definir</span>.</span>
+          <strong>Crie o projeto.</strong> Clique em <em>Novo projeto…</em> e escolha uma pasta vazia, por exemplo uma pasta nova chamada <code>meu-artigo</code>. O Prelo cria nela o <code>main.typ</code>, já com um modelo curto, e a pasta <code>.prelo</code> com os dados do projeto.
         </li>
         <li>
-          <strong>Escreva o título e a primeira seção.</strong> No arquivo <code>main.typ</code>, digite:
+          <strong>Escreva o título e a primeira seção.</strong> No arquivo <code>main.typ</code>, troque o modelo por:
 <pre><code>#set document(title: "Meu primeiro artigo")
 #set text(lang: "pt")
 
@@ -245,7 +245,7 @@ Este é o primeiro parágrafo do meu artigo.</code></pre>
           Olhe a prévia, à direita: o título da seção e o parágrafo aparecem enquanto você digita.
         </li>
         <li>
-          <strong>Ligue código e prévia.</strong> Clique na palavra “parágrafo” na prévia. O cursor vai para a linha correspondente no código. Agora clique numa linha do código: a prévia mostra o trecho dela.
+          <strong>Ligue código e prévia.</strong> Clique na palavra “parágrafo” na prévia. O cursor vai para a linha correspondente no código. Agora ponha o cursor numa linha do código e clique em <em>Localizar na prévia</em>: a prévia rola até o trecho dela.
         </li>
         <li>
           <strong>Acrescente uma lista.</strong> Abaixo do parágrafo, digite:
@@ -255,12 +255,11 @@ Este é o primeiro parágrafo do meu artigo.</code></pre>
           A estrutura, à esquerda, passa a mostrar <em>Introdução</em> e <em>Método</em>.
         </li>
         <li>
-          <strong>Salve.</strong> Pressione <kbd>⌘S</kbd>. O Prelo grava seu trabalho e um commit no git.
-          <br><span class="note">O que Salvar faz num projeto sem repositório remoto: <span class="tbd">a definir</span>.</span>
+          <strong>Salve.</strong> Pressione <kbd>⌘S</kbd> (<kbd>Ctrl+S</kbd> no Windows e no Linux) ou clique em <em>Salvar</em>. O Prelo grava o arquivo na pasta do projeto.
+          <br><span class="note">Commit e push pelo app chegam na fase 2; até lá, use o git como de costume.</span>
         </li>
         <li>
-          <strong>Exporte o PDF.</strong> Clique em <em>Exportar PDF</em> e escolha <em>PDF final</em>.
-          <br><span class="note">Onde o arquivo é gravado e se o app pergunta o local: <span class="tbd">a definir</span>.</span>
+          <strong>Exporte o PDF.</strong> Clique em <em>Exportar PDF</em>. O Prelo pergunta onde salvar e grava o PDF da prévia atual. Se o documento tiver erros, ele mostra a lista em vez de gravar.
         </li>
       </ol>
       <p class="result"><strong>Pronto.</strong> Você escreveu um artigo em Typst, viu a prévia acompanhar a digitação, salvou no git e tem um PDF. Para trazer um coautor, siga <a href="#guia-convidar">Como convidar um coautor</a>.</p>
@@ -562,7 +561,7 @@ Como mostra @silva2024, ...
 cd prelo
 npm install      # instala dependências e liga a trava de push
 npm run dev      # abre o app</code></pre>
-    <p class="result"><strong>Deu certo se</strong> abrir uma janela “Prelo” mostrando a versão e o seu sistema, por exemplo <code>Prelo 0.1.0 · macos</code>.</p>
+    <p class="result"><strong>Deu certo se</strong> abrir uma janela “Prelo” mostrando a versão e o seu sistema, por exemplo <code>Prelo 1.0.0 · macos</code>.</p>
 
     <h3 id="contribuir-issue" class="sec-gap">2. Escolha ou abra uma issue</h3>
     <p>Todo trabalho começa numa issue. Assim ninguém faz a mesma coisa duas vezes e cada mudança fica ligada ao motivo dela.</p>
