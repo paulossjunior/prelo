@@ -21,7 +21,7 @@ estado CRDT) estar gravado com rename atômico (FR-023, FR-024).
 | Comando | Argumentos | Resposta | Erros |
 |---|---|---|---|
 | `create_thread` | `{ path, from, to, body }` | `Thread` | `no_display_name`, `empty_selection`, `bad_range`, `body_empty`, `body_too_long`, `out_of_scope`, `review_read_only`, `state_too_large`, `write_failed` |
-| `reply` | `{ threadId, body }` | `Thread` | `not_found`, `body_empty`, `body_too_long`, `no_display_name`, `review_read_only`, `write_failed` |
+| `reply` | `{ threadId, body }` | `Thread` | `not_found`, `body_empty`, `body_too_long`, `too_many_messages`, `no_display_name`, `review_read_only`, `write_failed` |
 | `set_thread_status` | `{ threadId, status: "open" \| "resolved" }` | `Thread` | `not_found`, `no_display_name`, `review_read_only`, `write_failed` |
 | `delete_message` | `{ threadId, messageId }` | `Thread` | `not_found`, `forbidden`, `review_read_only`, `write_failed` |
 | `delete_thread` | `{ threadId, confirm: true }` | `{}` | `not_found`, `forbidden`, `confirmation_required`, `review_read_only`, `write_failed` |
