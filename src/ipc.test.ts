@@ -189,6 +189,7 @@ describe("erros do núcleo", () => {
     "empty_selection",
     "body_empty",
     "body_too_long",
+    "too_many_messages",
     "out_of_scope",
     "review_read_only",
     "forbidden",
@@ -210,6 +211,7 @@ describe("erros do núcleo", () => {
     expect(errorMessage("no_display_name")).toMatch(/nome/i);
     expect(errorMessage("empty_selection")).toMatch(/selecione/i);
     expect(errorMessage("body_too_long")).toMatch(/10\.000/);
+    expect(errorMessage("too_many_messages")).toMatch(/500/);
     expect(errorMessage("review_read_only")).toMatch(/só para leitura/i);
     expect(errorMessage("forbidden")).toMatch(/permissão/i);
     expect(errorMessage("state_too_large")).toMatch(/limite/i);

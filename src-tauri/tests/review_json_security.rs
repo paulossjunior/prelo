@@ -182,13 +182,10 @@ fn thread_file_that_links_outside_is_skipped() {
     review["threads"][THREAD]["file"] = json!("fora.typ");
     let review = serde_json::to_vec(&review).unwrap();
     let project = artigo_with(&review);
-    if support::symlink(
+    if !support::symlink_or_skip(
         &outside.path().join("segredo.typ"),
         &project.path("fora.typ"),
-    )
-    .is_err()
-    {
-        eprintln!("sem permissão para criar link simbólico; caso pulado");
+    ) {
         return;
     }
     let (state, rx) = subscribed();
@@ -204,8 +201,7 @@ fn review_json_that_is_a_symlink_is_invalid_and_not_followed() {
     std::fs::write(&target, tampered("conteudo-hostil")).unwrap();
     let project = TempProject::from_fixture("review/artigo");
     std::fs::remove_file(project.path(".prelo/review.json")).unwrap();
-    if support::symlink(&target, &project.path(".prelo/review.json")).is_err() {
-        eprintln!("sem permissão para criar link simbólico; caso pulado");
+    if !support::symlink_or_skip(&target, &project.path(".prelo/review.json")) {
         return;
     }
     let (state, rx) = subscribed();

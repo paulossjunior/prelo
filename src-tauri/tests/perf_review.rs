@@ -6,8 +6,8 @@
 //! - **criar, resolver e reabrir → `ReviewUpdate`**: da chamada do comando até o evento chegar
 //!   ao assinante, com 500 conversas no projeto (SC-005: p95 ≤ 200 ms);
 //! - **edição → `PreviewUpdate`** com as 500 conversas carregadas: a revisão não pode pesar na
-//!   prévia (SC-001 da 003; guarda de 250 ms no CI, meta de 100 ms no computador de
-//!   referência, como em `perf_preview.rs`).
+//!   prévia (SC-001 da 003: 100 ms por padrão; o CI usa a guarda de 250 ms por
+//!   `PRELO_PERF_LIMIT_MS`).
 //!
 //! Só roda com a feature `perf` e em `--release`: job "perf" do CI,
 //! `cargo test --release --features perf --test perf_review -- --nocapture`.
@@ -35,8 +35,10 @@ const EDITS: usize = 40;
 const WARMUP: usize = 5;
 /// SC-005.
 const REVIEW_LIMIT_MS: u64 = 200;
-/// Guarda de regressão da prévia no CI (research R13 da 003).
-const PREVIEW_LIMIT_MS: u64 = 250;
+/// Meta da prévia no computador de referência (SC-001 da 003). O CI passa
+/// `PRELO_PERF_LIMIT_MS=250`, guarda contra ruído das máquinas compartilhadas (research R13
+/// da 003); fora do CI vale a meta (achado 13 do QA T058).
+const PREVIEW_LIMIT_MS: u64 = 100;
 const WAIT: Duration = Duration::from_secs(120);
 
 fn limit(var: &str, default: u64) -> Duration {

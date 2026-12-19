@@ -232,7 +232,7 @@ fn path_outside_the_project_is_out_of_scope() {
             "{path}"
         );
     }
-    if support::symlink(&outside.path().join("fora.typ"), &h.root.join("link.typ")).is_ok() {
+    if support::symlink_or_skip(&outside.path().join("fora.typ"), &h.root.join("link.typ")) {
         assert_eq!(
             h.invoke(
                 "create_thread",

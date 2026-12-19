@@ -198,6 +198,11 @@ impl ProjectReview {
         }
     }
 
+    /// O `.typ` existe na raiz como arquivo regular (link não conta, nem é seguido).
+    fn file_exists(&self, relative: &str) -> bool {
+        std::fs::symlink_metadata(self.root.join(relative)).is_ok_and(|m| m.file_type().is_file())
+    }
+
     fn state_path(&self, relative: &str) -> PathBuf {
         self.root
             .join(CRDT_DIR)
@@ -604,7 +609,12 @@ impl ProjectReview {
     }
 
     /// Grava `review.json`; em falha devolve `write_failed` (o chamador desfaz a mudança).
+    /// `.prelo` é conferido de novo antes de gravar: pode ter virado link depois da abertura.
     fn persist(&mut self) -> Result<(), &'static str> {
+        if !prelo_dir_ok(&self.root) {
+            eprintln!("prelo: review.json não gravado: .prelo não é uma pasta comum");
+            return Err("write_failed");
+        }
         file::save(&self.root, &mut self.loaded).map_err(|e| match e {
             file::SaveError::ReadOnly => "review_read_only",
             file::SaveError::Io(e) => {
@@ -631,7 +641,9 @@ impl ProjectReview {
         let (range, detached) = match resolved {
             Some(Some((from, to))) => (Some(Span { from, to }), false),
             Some(None) => (None, true),
-            None => (None, false),
+            // Fora do editor: se o `.typ` não existe mais (excluído ou renomeado), o trecho
+            // também não; a conversa vira "trecho removido" e pode ser reancorada (FR-009).
+            None => (None, !self.file_exists(&thread.file)),
         };
         let me = actor.name;
         let can_delete_thread =
@@ -743,7 +755,7 @@ impl ProjectReview {
             return Err("not_found");
         };
         if thread.messages.len() >= file::MAX_MESSAGES {
-            return Err("body_too_long");
+            return Err("too_many_messages");
         }
         thread.messages.push(message);
         if let Err(e) = self.persist() {
@@ -1915,5 +1927,116 @@ mod tests {
     fn default_limit_is_the_read_limit() {
         let (_dir, review) = project();
         assert_eq!(review.state_limit, MAX_STATE_BYTES);
+    }
+
+    #[test]
+    fn thread_of_a_deleted_or_renamed_file_is_detached() {
+        // Achado 3 do QA (T058); edge case da spec e FR-009.
+        let (dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let id = review
+            .create_thread(ANA, "main.typ", from, to, "a")
+            .unwrap()
+            .id;
+        let scope = Scope::new(dir.path()).unwrap();
+
+        // Arquivo existe e não está aberto no editor: não é "trecho removido".
+        let reopened = ProjectReview::load(&scope);
+        let view = reopened.view_of(&id, ANA).unwrap();
+        assert!(!view.detached, "{view:?}");
+
+        // Renomeado (o caminho antigo some): "trecho removido", e pode ser reancorado.
+        fs::rename(dir.path().join("main.typ"), dir.path().join("novo.typ")).unwrap();
+        let reopened = ProjectReview::load(&scope);
+        let view = reopened.view_of(&id, ANA).unwrap();
+        assert!(view.detached && view.range.is_none(), "{view:?}");
+        assert_eq!(view.path, "main.typ");
+    }
+
+    /// Troca `.prelo` por link para outra pasta depois da abertura (achado 10 do QA T058).
+    #[cfg(unix)]
+    fn swap_prelo_for_link(dir: &TempDir) -> TempDir {
+        let elsewhere = TempDir::new().unwrap();
+        let prelo = dir.path().join(".prelo");
+        fs::rename(&prelo, elsewhere.path().join("orig")).unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), &prelo).unwrap();
+        elsewhere
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn persist_rechecks_prelo_and_writes_nothing_through_a_link() {
+        let (dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "Pergunta")
+            .unwrap();
+        let elsewhere = swap_prelo_for_link(&dir);
+        assert_eq!(
+            review.reply(BRUNO, &thread.id, "Resposta").err(),
+            Some("write_failed")
+        );
+        assert!(!elsewhere.path().join("review.json").exists());
+    }
+
+    /// Falha de gravação desfaz a mudança em memória (achado 7 do QA T058).
+    #[cfg(unix)]
+    #[test]
+    fn write_failed_rolls_back_every_change() {
+        let (dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "Pergunta")
+            .unwrap();
+        let message = thread.messages[0].id.clone();
+        let before = serde_json::to_value(review.list_threads(ANA, Status::Open)).unwrap();
+        let _elsewhere = swap_prelo_for_link(&dir);
+
+        assert_eq!(
+            review.reply(BRUNO, &thread.id, "x").err(),
+            Some("write_failed")
+        );
+        assert_eq!(
+            review
+                .set_thread_status(ANA, &thread.id, Status::Resolved)
+                .err(),
+            Some("write_failed")
+        );
+        assert_eq!(
+            review.delete_message(ANA, &thread.id, &message).err(),
+            Some("write_failed")
+        );
+        assert_eq!(
+            review.delete_thread(ANA, &thread.id, true).err(),
+            Some("write_failed")
+        );
+        assert_eq!(
+            review
+                .create_thread(ANA, "main.typ", from, to, "Outra")
+                .err(),
+            Some("write_failed")
+        );
+        let after = serde_json::to_value(review.list_threads(ANA, Status::Open)).unwrap();
+        assert_eq!(before, after);
+        assert!(review.list_threads(ANA, Status::Resolved).is_empty());
+    }
+
+    /// Limite de mensagens tem código próprio (achado 8 do QA T058).
+    #[test]
+    fn reply_over_message_limit_is_too_many_messages() {
+        let (_dir, mut review) = project();
+        let (from, to) = range_of("revisão");
+        let thread = review
+            .create_thread(ANA, "main.typ", from, to, "Pergunta")
+            .unwrap();
+        let Some(Entry::Valid(t)) = review.loaded.file.threads.get_mut(&thread.id) else {
+            panic!("conversa existe");
+        };
+        let first = t.messages[0].clone();
+        t.messages.resize(file::MAX_MESSAGES, first);
+        assert_eq!(
+            review.reply(BRUNO, &thread.id, "mais uma").err(),
+            Some("too_many_messages")
+        );
     }
 }

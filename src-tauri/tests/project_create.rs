@@ -78,7 +78,7 @@ fn snapshot(dir: &Path) -> Vec<(String, Option<Vec<u8>>)> {
 fn assert_refused_untouched(project: &TempProject, outside: Option<&Outside>) {
     let before = snapshot(&project.root());
     let outside_before = outside.map(|o| snapshot(&o.root()));
-    let res = AppState::default().create_project(&project.root());
+    let res = state_with_name(None).0.create_project(&project.root());
     assert_eq!(res, Err("folder_not_empty".to_owned()));
     assert_eq!(snapshot(&project.root()), before, "a pasta mudou");
     if let (Some(o), Some(b)) = (outside, outside_before) {
@@ -92,10 +92,50 @@ fn assert_refused_untouched(project: &TempProject, outside: Option<&Outside>) {
 
 // ---------------------------------------------------------------- pasta vazia
 
+/// Estado com preferências numa pasta temporária (nunca o `settings.json` real): sem nome, ou
+/// com o nome de exibição dado.
+fn state_with_name(name: Option<&str>) -> (AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    if let Some(name) = name {
+        std::fs::write(&path, json!({ "displayName": name }).to_string()).unwrap();
+    }
+    (AppState::default().with_settings_path(path), dir)
+}
+
+#[test]
+fn projeto_criado_registra_quem_criou_como_dono() {
+    // FR-027 (004), achado 4 do QA (T058): "Projetos criados no Prelo registram como dono o
+    // nome de exibição de quem criou".
+    let project = TempProject::empty();
+    let (state, _settings) = state_with_name(Some("Ana"));
+    state
+        .create_project(&project.root())
+        .expect("criar projeto");
+    let record: Value =
+        serde_json::from_slice(&std::fs::read(project.path(RECORD)).unwrap()).expect("JSON");
+    assert_eq!(record["owner"]["name"], "Ana", "{record}");
+    assert_eq!(state.identity().owner.as_deref(), Some("Ana"));
+}
+
+#[test]
+fn projeto_criado_sem_nome_fica_sem_dono() {
+    // Sem nome de exibição, o dono é perguntado na primeira ação que exige dono (FR-027).
+    let project = TempProject::empty();
+    let (state, _settings) = state_with_name(None);
+    state
+        .create_project(&project.root())
+        .expect("criar projeto");
+    let record: Value =
+        serde_json::from_slice(&std::fs::read(project.path(RECORD)).unwrap()).expect("JSON");
+    assert!(record.get("owner").is_none(), "{record}");
+}
+
 #[test]
 fn pasta_vazia_ganha_main_typ_e_registro_com_a_versao_embutida() {
     let project = TempProject::empty();
-    let info = AppState::default()
+    let (state, _settings) = state_with_name(None);
+    let info = state
         .create_project(&project.root())
         .expect("criar projeto");
 
@@ -136,7 +176,8 @@ fn pasta_vazia_ganha_main_typ_e_registro_com_a_versao_embutida() {
 fn ds_store_do_finder_nao_conta_como_conteudo_e_fica_intacto() {
     let project = TempProject::empty();
     project.write(".DS_Store", b"\x00\x00\x00\x01Bud1");
-    AppState::default()
+    state_with_name(None)
+        .0
         .create_project(&project.root())
         .expect("criar projeto");
     assert_eq!(
@@ -150,7 +191,8 @@ fn ds_store_do_finder_nao_conta_como_conteudo_e_fica_intacto() {
 #[test]
 fn main_typ_criado_compila_no_prelo_sem_erros() {
     let project = TempProject::empty();
-    AppState::default()
+    state_with_name(None)
+        .0
         .create_project(&project.root())
         .expect("criar projeto");
     let mut world = ProjectWorld::open(project.root(), "main.typ").expect("World");
@@ -182,7 +224,8 @@ fn main_typ_criado_compila_no_typst_cli() {
         return;
     };
     let project = TempProject::empty();
-    AppState::default()
+    state_with_name(None)
+        .0
         .create_project(&project.root())
         .expect("criar projeto");
     let out = project.root().join("main.pdf");
