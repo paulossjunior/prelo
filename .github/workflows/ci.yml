@@ -221,7 +221,8 @@ jobs:
           if command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
           echo "${{ matrix.sha256 }}  $dir/${{ matrix.asset }}" | $sum -c -
           case "${{ matrix.asset }}" in
-            *.zip) unzip -q "$dir/${{ matrix.asset }}" -d "$dir" ;;
+            # O Git Bash do runner Windows deixou de trazer o unzip; o 7z vem na imagem.
+            *.zip) if command -v unzip >/dev/null; then unzip -q "$dir/${{ matrix.asset }}" -d "$dir"; else 7z x -y -bd -o"$dir" "$dir/${{ matrix.asset }}" >/dev/null; fi ;;
             *) tar -xJf "$dir/${{ matrix.asset }}" -C "$dir" ;;
           esac
           bin="$(find "$dir" -type f \( -name typst -o -name typst.exe \) | head -n 1)"

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Primeiros passos com os comentários · Prelo</title>
+<meta name="description" content="Tutorial do Prelo: comente um trecho, responda com menção, resolva, reabra e exclua conversas usando três projetos de exemplo. Recurso da próxima versão, ainda não lançada.">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="index.html">Prelo<span>.</span></a>
+    <nav class="site-nav" aria-label="Site">
+      <ul>
+        <li><a href="index.html">Início</a></li>
+        <li><a href="index.html#manual">Manual</a></li>
+        <li><a href="index.html#contribuir">Contribuir</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="conteudo" tabindex="-1">
+  <div class="wrap doc-page">
+    <p class="eyebrow">Manual · Tutorial · próxima versão</p>
+    <h1>Primeiros passos com os comentários</h1>
+
+    <div class="status" role="note" aria-label="Estado do recurso">
+      <p><strong>Recurso da próxima versão, que ainda não foi lançada.</strong></p>
+      <p>Os comentários fazem parte da próxima versão do Prelo. A 1.0.0 não tem comentários. Enquanto a próxima versão não sair, os passos abaixo não funcionam no Prelo que você baixa.</p>
+    </div>
+
+    <p class="lede">Neste tutorial você vai comentar um trecho de um artigo, responder mencionando alguém, resolver e reabrir a conversa. Depois vai ver o que muda quando você é a dona do projeto ou outro coautor, e vai assumir um projeto que ainda não tem dono. Cada parte usa um dos três projetos de exemplo do Prelo.</p>
+
+    <nav class="toc" aria-labelledby="h-toc">
+      <h2 id="h-toc">Neste tutorial</h2>
+      <ol>
+        <li><a href="#antes">Antes de começar</a></li>
+        <li><a href="#parte-1">Parte 1: seu primeiro comentário</a></li>
+        <li><a href="#parte-2">Parte 2: uma revisão em andamento</a></li>
+        <li><a href="#parte-3">Parte 3: assumir um projeto sem dono</a></li>
+        <li><a href="#aprendeu">O que você aprendeu</a></li>
+      </ol>
+    </nav>
+
+    <!-- ------------------------------------------------------------- -->
+    <section aria-labelledby="antes">
+      <h2 id="antes">Antes de começar</h2>
+      <p>Você vai precisar do Prelo na versão que traz os comentários e da pasta <code>exemplos/</code> do repositório.</p>
+      <ol class="steps">
+        <li>
+          <p><strong>Baixe os exemplos.</strong> Abra a <a href="https://github.com/paulossjunior/prelo/tree/main/exemplos" rel="noopener">pasta <code>exemplos/</code> no GitHub</a>. Na página do repositório, clique em <em>Code</em> e depois em <em>Download ZIP</em>. Descompacte o arquivo onde preferir.</p>
+          <p class="note">Se você usa git, pode clonar em vez de baixar: <code>git clone https://github.com/paulossjunior/prelo.git</code>.</p>
+        </li>
+        <li>
+          <p><strong>Confira as pastas.</strong> Dentro de <code>exemplos/</code> há três projetos:</p>
+          <ul>
+            <li><code>3-artigo-novo</code>: um artigo limpo, sem comentários. É onde você começa.</li>
+            <li><code>1-revisao-dona-ana</code>: um artigo em revisão, com duas conversas. A dona do projeto é Ana.</li>
+            <li><code>2-revisao-sem-dono</code>: as mesmas conversas, num projeto sem dono registrado.</li>
+          </ul>
+        </li>
+      </ol>
+      <div class="tip" role="note" aria-label="Dicas">
+        <p>O tutorial altera os arquivos dos exemplos. Para recomeçar do zero, descompacte o ZIP de novo.</p>
+        <p>Ana, Bruno e Carla são nomes fictícios. Você vai usar os três ao longo do tutorial.</p>
+        <p>Se você já comentou no Prelo antes, o app já sabe o seu nome e não vai perguntá-lo na parte 1. Nesse caso, abra um dos projetos, clique em <span class="ui">Preferências</span>, troque o nome para <code>Carla</code>, clique em <span class="ui">Salvar</span> e depois em <span class="ui">Fechar</span>.</p>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------- -->
+    <section aria-labelledby="parte-1">
+      <h2 id="parte-1">Parte 1: seu primeiro comentário</h2>
+      <p class="part-intro">Projeto <code>3-artigo-novo</code>. Você vai comentar um trecho como Carla, responder, editar o texto em volta e resolver a conversa.</p>
+      <ol class="steps">
+        <li>
+          <p><strong>Abra o projeto.</strong> Clique em <span class="ui">Abrir projeto…</span> e escolha a pasta <code>exemplos/3-artigo-novo</code>.</p>
+          <p class="result">O arquivo <code>main.typ</code> aparece no editor e a prévia do “Artigo básico de teste” aparece ao lado. Na barra acima do editor estão os botões <span class="ui">Comentar</span> e <span class="ui">Revisão</span>, este com o número 0.</p>
+        </li>
+        <li>
+          <p><strong>Selecione um trecho.</strong> No <code>main.typ</code>, logo abaixo de <code>= Introdução</code>, selecione com o mouse as palavras <code>parágrafo de abertura</code>.</p>
+          <p class="result">O botão <span class="ui">Comentar</span> fica ativo. Ele só funciona com texto selecionado num arquivo <code>.typ</code>.</p>
+        </li>
+        <li>
+          <p><strong>Comente.</strong> Clique em <span class="ui">Comentar</span> (ou pressione <kbd>Ctrl+Alt+M</kbd>; no macOS, <kbd>⌘⌥M</kbd>). Como é o seu primeiro comentário, o Prelo pergunta <span class="ui">Qual é o seu nome?</span>. Digite <code>Carla</code> no campo <span class="ui">Nome</span> e clique em <span class="ui">Continuar</span>.</p>
+          <p class="result">O painel de comentários abre ao lado do editor, com a caixa <span class="ui">Novo comentário</span> e o trecho “parágrafo de abertura” citado no alto.</p>
+        </li>
+        <li>
+          <p><strong>Escreva e envie.</strong> Na caixa, digite <code>Falta uma frase de contexto aqui.</code> e envie pelo botão <span class="ui">Comentar</span>, logo abaixo do texto, ou com <kbd>Ctrl+Enter</kbd> (<kbd>⌘↩</kbd> no macOS).</p>
+          <p class="result">A conversa aparece na aba <span class="ui">Abertos</span>, com o seu nome, a hora e a mensagem. No editor, “parágrafo de abertura” fica marcado. O botão <span class="ui">Revisão</span> passa a mostrar 1.</p>
+        </li>
+        <li>
+          <p><strong>Responda com uma menção.</strong> No cartão da conversa, clique em <span class="ui">Responder</span> e digite <kbd>@</kbd>. Aparece uma lista com os nomes que o projeto conhece: quem já comentou e o dono. Por enquanto, só <code>@Carla</code>. Escolha com <kbd>Enter</kbd>, digite <code> vou acrescentar na próxima rodada.</code> e envie pelo botão <span class="ui">Responder</span> ou com <kbd>Ctrl+Enter</kbd>.</p>
+          <p class="result">A resposta aparece abaixo da primeira mensagem, com <code>@Carla</code> destacado.</p>
+        </li>
+        <li>
+          <p><strong>Edite antes do trecho.</strong> No editor, clique no começo da linha <code>Este parágrafo de abertura fica no arquivo principal.</code>, antes de “Este”, e digite <code>Nota: </code>.</p>
+          <p class="result">A marca anda junto com o texto e continua exatamente sobre “parágrafo de abertura”. O comentário fica preso ao trecho, não ao número da linha.</p>
+        </li>
+        <li>
+          <p><strong>Resolva a conversa.</strong> No cartão, clique em <span class="ui">Resolver</span>. Depois clique na aba <span class="ui">Resolvidos</span>.</p>
+          <p class="result">A marca some do editor e o botão <span class="ui">Revisão</span> volta a 0. Na aba <span class="ui">Resolvidos</span>, a conversa aparece inteira, com “Resolvida por Carla” e a data.</p>
+        </li>
+        <li>
+          <p><strong>Reabra.</strong> Ainda na aba <span class="ui">Resolvidos</span>, clique em <span class="ui">Reabrir</span>. Depois clique na aba <span class="ui">Abertos</span>.</p>
+          <p class="result">A conversa está de volta, com as duas mensagens, e a marca reaparece sobre “parágrafo de abertura”.</p>
+        </li>
+      </ol>
+      <p class="result"><strong>Pronto.</strong> Você abriu uma conversa, respondeu com menção, viu a marca acompanhar o texto e passou a conversa de aberta para resolvida e de volta.</p>
+    </section>
+
+    <!-- ------------------------------------------------------------- -->
+    <section aria-labelledby="parte-2">
+      <h2 id="parte-2">Parte 2: uma revisão em andamento</h2>
+      <p class="part-intro">Projeto <code>1-revisao-dona-ana</code>. Ana é a dona. Você vai ler as conversas que já existem e ver o que cada pessoa pode excluir.</p>
+      <ol class="steps">
+        <li>
+          <p><strong>Abra o projeto.</strong> Clique em <span class="ui">Abrir projeto…</span> e escolha a pasta <code>exemplos/1-revisao-dona-ana</code>.</p>
+          <p class="result">O <code>main.typ</code> abre com “comentários ancorados” marcado, e o botão <span class="ui">Revisão</span> mostra 1. O painel de comentários não aparece.</p>
+          <div class="tip" role="note" aria-label="Onde estão os comentários">
+            <p><strong>O painel de comentários começa escondido.</strong> Ao abrir um projeto, você vê só as marcas no texto e o número no botão <span class="ui">Revisão</span>. Para ler as conversas, clique em <span class="ui">Revisão</span>. Clique de novo para esconder o painel. O mesmo vale pelo menu <span class="ui">Revisão ▾</span>, no alto da janela, ao lado de <span class="ui">Preferências</span>: ele tem <span class="ui">Mostrar comentários</span>, <span class="ui">Comentar seleção</span> e atalhos para <span class="ui">Conversas abertas</span> e <span class="ui">Conversas resolvidas</span>.</p>
+          </div>
+        </li>
+        <li>
+          <p><strong>Mostre as conversas.</strong> Clique em <span class="ui">Revisão</span>.</p>
+          <p class="result">O painel abre na aba <span class="ui">Abertos</span>, com a pergunta de Ana sobre “comentários ancorados”: “Citar Greenberg (2019) aqui?”. O cartão tem <span class="ui">Responder</span> e <span class="ui">Resolver</span>, mas não tem <span class="ui">Excluir conversa</span>: você é Carla, e só quem abriu a conversa ou o dono do projeto pode excluí-la.</p>
+        </li>
+        <li>
+          <p><strong>Veja a conversa resolvida.</strong> Clique na aba <span class="ui">Resolvidos</span>. No cartão, clique no trecho citado, “doze participantes”.</p>
+          <p class="result">A conversa tem a pergunta de Ana, “Quantos eram de cada área?”, e a resposta de Bruno, “@Ana cinco de humanas e sete de exatas.”, com <code>@Ana</code> destacado. O Prelo abre <code>cap/metodo.typ</code> no editor e seleciona “doze participantes”.</p>
+        </li>
+        <li>
+          <p><strong>Passe a ser Ana.</strong> Clique em <span class="ui">Preferências</span>, no alto da janela. Em <span class="ui">Seu nome nos comentários</span>, troque o nome para <code>Ana</code> e clique em <span class="ui">Salvar</span>. Quando aparecer <span class="ui">Nome salvo.</span>, clique em <span class="ui">Fechar</span>.</p>
+          <p class="result">De volta ao painel, na aba <span class="ui">Resolvidos</span>, aparecem o botão <span class="ui">Excluir todos os resolvidos</span>, o botão <span class="ui">Excluir conversa</span> no cartão e o botão <span class="ui">Apagar</span> ao lado da mensagem de Ana. A mensagem de Bruno não tem <span class="ui">Apagar</span>: cada pessoa apaga só as próprias mensagens.</p>
+        </li>
+        <li>
+          <p><strong>Tente excluir e desista.</strong> No cartão de “doze participantes”, clique em <span class="ui">Excluir conversa</span>.</p>
+          <p class="result">O Prelo pergunta <span class="ui">Excluir esta conversa?</span> e avisa que isso não pode ser desfeito. O foco começa em <span class="ui">Cancelar</span>, então um <kbd>Enter</kbd> sem querer não exclui nada.</p>
+          <p>Clique em <span class="ui">Cancelar</span>. A conversa continua lá.</p>
+        </li>
+        <li>
+          <p><strong>Passe a ser Bruno.</strong> Clique em <span class="ui">Preferências</span>, troque o nome para <code>Bruno</code>, clique em <span class="ui">Salvar</span> e depois em <span class="ui">Fechar</span>.</p>
+          <p class="result">No painel, <span class="ui">Excluir todos os resolvidos</span> e <span class="ui">Excluir conversa</span> somem. O <span class="ui">Apagar</span> passa para a mensagem de Bruno, “@Ana cinco de humanas e sete de exatas.”, e sai da mensagem de Ana.</p>
+        </li>
+      </ol>
+      <p class="result"><strong>Pronto.</strong> Você encontrou as conversas pelo botão <span class="ui">Revisão</span> e viu as regras na prática: cada um apaga as próprias mensagens; quem abriu a conversa ou o dono a exclui; só o dono exclui todos os resolvidos de uma vez.</p>
+    </section>
+
+    <!-- ------------------------------------------------------------- -->
+    <section aria-labelledby="parte-3">
+      <h2 id="parte-3">Parte 3: assumir um projeto sem dono</h2>
+      <p class="part-intro">Projeto <code>2-revisao-sem-dono</code>. As conversas são as mesmas, mas ninguém está registrado como dono. Você continua como Bruno.</p>
+      <ol class="steps">
+        <li>
+          <p><strong>Abra o projeto e mostre as conversas.</strong> Clique em <span class="ui">Abrir projeto…</span>, escolha a pasta <code>exemplos/2-revisao-sem-dono</code> e clique em <span class="ui">Revisão</span>.</p>
+          <p class="result">Na aba <span class="ui">Abertos</span> está a conversa de Ana sobre “comentários ancorados”, sem <span class="ui">Excluir conversa</span>: Bruno não a abriu, e o projeto não tem dono.</p>
+        </li>
+        <li>
+          <p><strong>Confira que não há dono.</strong> Clique em <span class="ui">Preferências</span>.</p>
+          <p class="result">As preferências dizem <span class="ui">O projeto aberto não tem dono registrado.</span> Clique em <span class="ui">Fechar</span>.</p>
+        </li>
+        <li>
+          <p><strong>Peça para excluir os resolvidos.</strong> Desta vez use o menu: no alto da janela, clique em <span class="ui">Revisão ▾</span> e escolha <span class="ui">Conversas resolvidas</span>. O painel muda para a aba <span class="ui">Resolvidos</span>. Clique em <span class="ui">Excluir todos os resolvidos</span>.</p>
+          <p class="result">Antes de excluir, o Prelo pergunta <span class="ui">Você é o dono deste projeto?</span> e explica que, se você confirmar, Bruno passa a ser o dono.</p>
+        </li>
+        <li>
+          <p><strong>Assuma o projeto.</strong> Clique em <span class="ui">Sou o dono</span>.</p>
+          <p class="result">Vem a segunda pergunta, <span class="ui">Excluir todas as conversas resolvidas?</span>, com o aviso de que as abertas ficam e que isso não pode ser desfeito.</p>
+        </li>
+        <li>
+          <p><strong>Exclua.</strong> Clique em <span class="ui">Excluir todas</span>.</p>
+          <p class="result">A aba <span class="ui">Resolvidos</span> fica vazia, com a frase <span class="ui">Nenhuma conversa resolvida.</span></p>
+        </li>
+        <li>
+          <p><strong>Veja o que mudou.</strong> Clique na aba <span class="ui">Abertos</span>. Depois clique em <span class="ui">Preferências</span>.</p>
+          <p class="result">A conversa de Ana continua lá e agora tem <span class="ui">Excluir conversa</span>, porque o dono pode excluir conversas de outras pessoas. As preferências dizem <span class="ui">Você é o dono do projeto aberto.</span> Clique em <span class="ui">Fechar</span>.</p>
+        </li>
+      </ol>
+      <p class="result"><strong>Pronto.</strong> Bruno é o dono do projeto <code>2-revisao-sem-dono</code>, e a pergunta não aparece de novo nele.</p>
+    </section>
+
+    <!-- ------------------------------------------------------------- -->
+    <section aria-labelledby="aprendeu">
+      <h2 id="aprendeu">O que você aprendeu</h2>
+      <ul>
+        <li>Selecionar um trecho de um <code>.typ</code> e comentar pelo botão <span class="ui">Comentar</span> ou com <kbd>Ctrl+Alt+M</kbd>.</li>
+        <li>Mostrar e esconder o painel pelo botão <span class="ui">Revisão</span>, que mostra quantas conversas estão abertas, ou pelo menu <span class="ui">Revisão ▾</span> no alto da janela.</li>
+        <li>Responder, mencionar com <kbd>@</kbd> e enviar com <kbd>Ctrl+Enter</kbd>.</li>
+        <li>A marca acompanha o trecho quando o texto em volta muda.</li>
+        <li>Resolver e reabrir, e encontrar as conversas resolvidas na aba <span class="ui">Resolvidos</span>.</li>
+        <li>Quem pode apagar e excluir: o autor apaga a própria mensagem; quem abriu a conversa ou o dono a exclui; o dono exclui todos os resolvidos. Ações que não se desfazem pedem confirmação.</li>
+        <li>Assumir um projeto sem dono com <span class="ui">Sou o dono</span>.</li>
+      </ul>
+      <p>Mais uma coisa que você vai encontrar: se o trecho de uma conversa for apagado por inteiro, o cartão passa a mostrar <span class="ui">trecho removido</span> e o botão <span class="ui">Reancorar na seleção</span>, que prende a conversa ao trecho que você selecionar.</p>
+      <div class="tip" role="note" aria-label="Antes de um artigo de verdade">
+        <p>Antes de comentar num artigo de verdade, abra <span class="ui">Preferências</span> e troque o nome para o seu. É ele que os coautores vão ver.</p>
+      </div>
+
+      <h2 id="proximos">Próximos passos</h2>
+      <ul>
+        <li>O <a href="index.html#manual">manual</a> tem os guias, a referência e as explicações. Ele ainda descreve o Prelo planejado, com o que falta marcado.</li>
+        <li>As regras completas dos comentários estão na <a href="https://github.com/paulossjunior/prelo/blob/004-comentarios/specs/004-comentarios/spec.md" rel="noopener">especificação da feature 004</a>.</li>
+        <li>Algum passo não deu o resultado descrito? <a href="https://github.com/paulossjunior/prelo/issues" rel="noopener">Abra uma issue</a> dizendo em qual parte e em qual passo.</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p><strong>Prelo</strong> · em desenvolvimento · <a href="https://github.com/paulossjunior/prelo" rel="noopener">código no GitHub</a> · <a href="index.html">página inicial</a></p>
+    <p>Licença: <code>MIT OR Apache-2.0</code>, à sua escolha. Textos completos em <a href="https://github.com/paulossjunior/prelo/blob/main/LICENSE-MIT" rel="noopener">LICENSE-MIT</a> e <a href="https://github.com/paulossjunior/prelo/blob/main/LICENSE-APACHE" rel="noopener">LICENSE-APACHE</a>.</p>
+    <p class="colophon">Prelo é a prensa tipográfica. Um texto “no prelo” está prestes a ser publicado, que é a fase do artigo que a ferramenta atende.</p>
+  </div>
+</footer>
+</body>
+</html>
