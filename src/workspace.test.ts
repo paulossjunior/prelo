@@ -1,8 +1,10 @@
 // Testes da área de trabalho montada em src/main.ts (T039; US1 cenários 1, 2, 4, 6).
 // Núcleo falso: contracts/ipc.md.
 import { diagnosticCount } from "@codemirror/lint";
-import { afterEach, describe, expect, it } from "vitest";
-import type { PreviewUpdate, ProjectInfo } from "./ipc";
+import { EditorView } from "@codemirror/view";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { PreviewUpdate, ProjectInfo, ReviewUpdate } from "./ipc";
+import { reviewMarksOf } from "./review/marks";
 import { deferred, fakeCore, settle } from "./testing/fake-core";
 import { stubRangeLayout } from "./testing/layout";
 import { mountWorkspace, type WorkspaceHandle } from "./workspace";
@@ -836,3 +838,393 @@ describe("zoom do editor na área de trabalho", () => {
 function byLabelZoom(root: ParentNode, label: string) {
   return root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
 }
+
+describe("comentários (004, T031)", () => {
+  const THREAD = {
+    id: "t1",
+    path: "main.typ",
+    quote: "= Introdução",
+    status: "open",
+    detached: false,
+    range: { from: 0, to: 12 },
+    openedBy: "Ana",
+    openedAt: "2026-12-02T14:05:00Z",
+    messages: [
+      { id: "m1", author: "Ana", at: "2026-12-02T14:05:00Z", body: "Fonte?", mentions: [], deleted: false, can: { delete: true } },
+    ],
+    can: { delete: true },
+  };
+  const reviewUpdate = (over: Partial<ReviewUpdate> = {}): ReviewUpdate => ({
+    reason: "loaded",
+    open: 1,
+    resolved: 0,
+    ranges: [{ path: "main.typ", threadId: "t1", from: 0, to: 12 }],
+    warnings: [],
+    ...over,
+  });
+
+  /** O diálogo aberto mais recente ("Sobre" fica montado e escondido desde o início). */
+  const lastDialog = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>("[role='dialog']")].at(-1);
+
+  function reviewSetup(extra: Parameters<typeof fakeCore>[0] = {}) {
+    // A caixa de mensagem rola até o cursor, o que mede `Range` no jsdom.
+    stubRangeLayout();
+    return setup({
+      subscribe_review: () => null,
+      list_threads: () => [THREAD],
+      known_names: () => ["Ana", "Bruno"],
+      get_identity: () => ({ displayName: "Ana", owner: "Ana", isOwner: true }),
+      create_thread: (a) => ({ ...THREAD, id: "t2", range: { from: a.from, to: a.to } }),
+      ...extra,
+    });
+  }
+
+  const reviewToggle = (root: ParentNode) => root.querySelector<HTMLButtonElement>(".ws-review-toggle");
+  const commentBtn = (root: ParentNode) => root.querySelector<HTMLButtonElement>(".ws-comment");
+  const reviewAside = (root: ParentNode) => root.querySelector<HTMLElement>(".ws-review");
+
+  it("assina a revisão ao montar; ReviewUpdate marca o editor e conta as conversas", async () => {
+    const { core, root, ws } = reviewSetup();
+    await ws.ready;
+    expect(core.calls("subscribe_review")).toHaveLength(1);
+    await ws.showProject(INFO);
+    core.pushReview(reviewUpdate());
+    await settle();
+    expect(reviewMarksOf(ws.editor()!.view.state).map((m) => m.threadId)).toEqual(["t1"]);
+    expect(reviewToggle(root)?.textContent).toContain("1");
+    expect(core.calls("list_threads").length).toBeGreaterThan(0);
+  });
+
+  it("marcas de outro arquivo não entram; anchors_moved não relê a lista", async () => {
+    const { core, ws } = reviewSetup();
+    await ws.ready;
+    await ws.showProject(INFO);
+    core.pushReview(reviewUpdate());
+    await settle();
+    const listed = core.calls("list_threads").length;
+    core.pushReview(
+      reviewUpdate({
+        reason: "anchors_moved",
+        ranges: [
+          { path: "main.typ", threadId: "t1", from: 2, to: 12 },
+          { path: "capitulos/metodo.typ", threadId: "t9", from: 0, to: 3 },
+        ],
+      }),
+    );
+    await settle();
+    expect(reviewMarksOf(ws.editor()!.view.state)).toEqual([{ threadId: "t1", from: 2, to: 12, active: false }]);
+    expect(core.calls("list_threads")).toHaveLength(listed);
+  });
+
+  it("trocar de projeto limpa marcas e painel", async () => {
+    const { core, root, ws } = reviewSetup();
+    await ws.ready;
+    await ws.showProject(INFO);
+    core.pushReview(reviewUpdate());
+    reviewToggle(root)!.click();
+    await settle();
+    expect(root.querySelectorAll(".review-card")).toHaveLength(1);
+    await ws.showProject(NEW_INFO);
+    await settle();
+    expect(reviewMarksOf(ws.editor()!.view.state)).toEqual([]);
+    expect(root.querySelectorAll(".review-card")).toHaveLength(0);
+    expect(reviewToggle(root)?.textContent).toContain("0");
+  });
+
+  it("avisos de ReviewUpdate aparecem na barra de status", async () => {
+    const { core, root, ws } = reviewSetup();
+    await ws.ready;
+    await ws.showProject(INFO);
+    const message = "O arquivo de comentários está danificado; uma cópia foi guardada.";
+    core.pushReview(reviewUpdate({ warnings: [{ code: "review_json_invalid", message }] }));
+    await settle();
+    const warn = root.querySelector<HTMLElement>(".ws-status .ws-review-warn");
+    expect(warn?.hidden).toBe(false);
+    expect(warn?.textContent).toContain(message);
+    core.pushReview(reviewUpdate());
+    await settle();
+    expect(warn?.hidden).toBe(true);
+  });
+
+  // #412: o núcleo manda o `loaded` (com o aviso de review.json ilegível) dentro de
+  // open_project, antes de o diálogo voltar. A troca de projeto não pode apagá-lo.
+  for (const [label, btn, cmd] of [
+    ["Abrir projeto", /Abrir projeto/, "open_project_dialog"],
+    ["Novo projeto", /Novo projeto/, "create_project_dialog"],
+  ] as const) {
+    it(`${label}: aviso e contagem entregues durante o diálogo continuam`, async () => {
+      const message = "Os comentários não puderam ser lidos (.prelo/review.json inválido).";
+      let pushReview: (u: ReviewUpdate) => void = () => {};
+      const { core, root, ws } = reviewSetup({
+        [cmd]: () => {
+          pushReview(reviewUpdate({ warnings: [{ code: "review_json_invalid", message }] }));
+          return cmd === "open_project_dialog" ? INFO : NEW_INFO;
+        },
+      });
+      pushReview = (u) => core.pushReview(u);
+      await ws.ready;
+      button(root, btn)!.click();
+      await settle();
+      const warn = root.querySelector<HTMLElement>(".ws-status .ws-review-warn");
+      expect(warn?.hidden).toBe(false);
+      expect(warn?.textContent).toContain(message);
+      expect(reviewToggle(root)?.textContent).toContain("1");
+    });
+  }
+
+  it("aviso do projeto anterior não volta ao abrir outro projeto", async () => {
+    const { core, root, ws } = reviewSetup();
+    await ws.ready;
+    await ws.showProject(INFO);
+    core.pushReview(reviewUpdate({ warnings: [{ code: "review_json_invalid", message: "antigo" }] }));
+    await settle();
+    button(root, /Abrir projeto/)!.click();
+    await settle();
+    expect(root.querySelector<HTMLElement>(".ws-status .ws-review-warn")?.hidden).toBe(true);
+  });
+
+  it("Comentar fica desativado sem seleção; o atalho avisa", async () => {
+    const { root, ws } = reviewSetup();
+    await ws.ready;
+    await ws.showProject(INFO);
+    expect(commentBtn(root)?.disabled).toBe(true);
+    ws.editor()!.view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "m", code: "KeyM", ctrlKey: true, altKey: true, bubbles: true }),
+    );
+    await settle();
+    expect(root.querySelector(".ws-message")?.textContent).toContain("Selecione um trecho");
+  });
+
+  it("Comentar com seleção abre a caixa e cria a conversa no trecho", async () => {
+    const created = { ...THREAD, id: "t2" };
+    let threads = [THREAD];
+    const { core, root, ws } = reviewSetup({
+      list_threads: () => threads,
+      create_thread: (a) => {
+        threads = [THREAD, { ...created, range: { from: a.from as number, to: a.to as number } }];
+        return threads[1];
+      },
+    });
+    await ws.ready;
+    await ws.showProject(INFO);
+    ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
+    expect(commentBtn(root)?.disabled).toBe(false);
+    commentBtn(root)!.click();
+    await settle();
+    expect(reviewAside(root)?.hidden).toBe(false);
+    const draft = root.querySelector<HTMLElement>(".review-draft");
+    expect(draft?.querySelector(".review-quote")?.textContent).toBe("= Introdução");
+    const view = EditorView.findFromDOM(draft!.querySelector<HTMLElement>(".cm-editor")!);
+    view!.dispatch({ changes: { from: 0, insert: "Fonte?" } });
+    draft!.querySelector<HTMLButtonElement>(".review-composer-send")!.click();
+    await settle();
+    expect(core.calls("create_thread")[0]?.args).toEqual({ path: "main.typ", from: 0, to: 12, body: "Fonte?" });
+    expect(root.querySelector(".review-draft")).toBeNull();
+    expect(root.querySelector(".review-card.is-active")?.getAttribute("data-thread-id")).toBe("t2");
+  });
+
+  it("depois de comentar, o foco volta ao editor (004, T055)", async () => {
+    const { root, ws } = reviewSetup({
+      list_threads: () => [THREAD],
+      create_thread: (a) => ({ ...THREAD, id: "t2", range: { from: a.from, to: a.to } }),
+    });
+    await ws.ready;
+    await ws.showProject(INFO);
+    ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
+    const focus = vi.spyOn(ws.editor()!.view, "focus");
+    commentBtn(root)!.click();
+    await settle();
+    const draft = root.querySelector<HTMLElement>(".review-draft")!;
+    const view = EditorView.findFromDOM(draft.querySelector<HTMLElement>(".cm-editor")!)!;
+    view.dispatch({ changes: { from: 0, insert: "Fonte?" } });
+    draft.querySelector<HTMLButtonElement>(".review-composer-send")!.click();
+    await settle();
+    expect(focus).toHaveBeenCalled();
+  });
+
+  it("sem nome, pede o nome antes do primeiro comentário", async () => {
+    let name: string | null = null;
+    const { core, root, ws } = reviewSetup({
+      get_identity: () => ({ displayName: name, owner: null, isOwner: false }),
+      set_display_name: (a) => {
+        name = a.name as string;
+        return { displayName: name };
+      },
+    });
+    await ws.ready;
+    await ws.showProject(INFO);
+    ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
+    commentBtn(root)!.click();
+    await settle();
+    const dialog = lastDialog(root);
+    expect(dialog?.textContent).toContain("Qual é o seu nome?");
+    const input = dialog!.querySelector<HTMLInputElement>("input")!;
+    input.value = "Bruno";
+    input.dispatchEvent(new Event("input"));
+    button(dialog!, /Continuar/)!.click();
+    await settle();
+    expect(core.calls("set_display_name")[0]?.args).toEqual({ name: "Bruno" });
+    expect(root.querySelector(".review-draft")).not.toBeNull();
+  });
+
+  it("cancelar o pedido de nome não abre a caixa", async () => {
+    const { root, ws } = reviewSetup({
+      get_identity: () => ({ displayName: null, owner: null, isOwner: false }),
+    });
+    await ws.ready;
+    await ws.showProject(INFO);
+    ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
+    commentBtn(root)!.click();
+    await settle();
+    button(lastDialog(root)!, /Cancelar/)!.click();
+    await settle();
+    expect(root.querySelector(".review-draft")).toBeNull();
+  });
+
+  it("clicar numa marca abre o painel e destaca a conversa", async () => {
+    const { core, root, ws } = reviewSetup();
+    await ws.ready;
+    await ws.showProject(INFO);
+    core.pushReview(reviewUpdate());
+    await settle();
+    ws.editor()!.view.contentDOM.querySelector<HTMLElement>("[data-thread-id='t1']")!.click();
+    await settle();
+    expect(reviewAside(root)?.hidden).toBe(false);
+    expect(root.querySelector(".review-card.is-active")?.getAttribute("data-thread-id")).toBe("t1");
+    expect(reviewMarksOf(ws.editor()!.view.state)[0]?.active).toBe(true);
+  });
+
+  it("clicar no cartão abre o arquivo do trecho e o seleciona", async () => {
+    stubRangeLayout();
+    const other = { ...THREAD, id: "t3", path: "capitulos/metodo.typ", quote: "Método", range: null };
+    const { root, ws } = reviewSetup({
+      list_threads: () =>
+        ws.editor()?.path === "capitulos/metodo.typ" ? [{ ...other, range: { from: 2, to: 8 } }] : [other],
+    });
+    await ws.ready;
+    await ws.showProject(INFO);
+    reviewToggle(root)!.click();
+    await settle();
+    root.querySelector<HTMLButtonElement>(".review-card[data-thread-id='t3'] .review-quote")!.click();
+    await settle();
+    expect(ws.editor()?.path).toBe("capitulos/metodo.typ");
+    const sel = ws.editor()!.view.state.selection.main;
+    expect({ from: sel.from, to: sel.to }).toEqual({ from: 2, to: 8 });
+  });
+
+  it("Preferências mostra o nome usado nos comentários", async () => {
+    const { core, root, ws } = reviewSetup();
+    await ws.ready;
+    button(root, /Preferências/)!.click();
+    await settle();
+    const dialog = lastDialog(root);
+    expect(dialog?.textContent).toContain("Seu nome nos comentários");
+    expect(dialog?.querySelector<HTMLInputElement>("input")?.value).toBe("Ana");
+    expect(core.calls("get_identity")).toHaveLength(1);
+    button(dialog!, /Fechar/)!.click();
+    expect(root.querySelector("[role='dialog'][aria-label='Preferências']")).toBeNull();
+  });
+
+  it("fechar Preferências relê o painel (permissões mudam com o nome)", async () => {
+    const { core, root, ws } = reviewSetup();
+    await ws.ready;
+    await ws.showProject(INFO);
+    const listed = core.calls("list_threads").length;
+    button(root, /Preferências/)!.click();
+    await settle();
+    button(lastDialog(root)!, /Fechar/)!.click();
+    await settle();
+    expect(core.calls("list_threads").length).toBeGreaterThan(listed);
+  });
+
+  describe("menu Revisão na barra superior", () => {
+    const menuButton = (root: ParentNode) => root.querySelector<HTMLButtonElement>(".ws-top .ws-review-menu");
+    const menu = (root: ParentNode) => root.querySelector<HTMLElement>(".ws-review-menu-list");
+    const item = (root: ParentNode, name: RegExp) =>
+      [...(menu(root)?.querySelectorAll<HTMLButtonElement>("[role^='menuitem']") ?? [])].find((b) =>
+        name.test(b.textContent ?? ""),
+      ) ?? null;
+
+    async function opened(extra: Parameters<typeof fakeCore>[0] = {}) {
+      const ctx = reviewSetup(extra);
+      await ctx.ws.ready;
+      await ctx.ws.showProject(INFO);
+      ctx.core.pushReview(reviewUpdate({ open: 1, resolved: 2 }));
+      await settle();
+      menuButton(ctx.root)!.click();
+      return ctx;
+    }
+
+    it("fica no topo e abre com as opções e as contagens", async () => {
+      const { root } = await opened();
+      const btn = menuButton(root)!;
+      expect(btn.textContent).toContain("Revisão");
+      expect(btn.getAttribute("aria-haspopup")).toBe("menu");
+      expect(btn.getAttribute("aria-expanded")).toBe("true");
+      expect(menu(root)?.getAttribute("role")).toBe("menu");
+      expect(menu(root)?.hidden).toBe(false);
+      expect(item(root, /Mostrar comentários/)?.getAttribute("role")).toBe("menuitemcheckbox");
+      expect(item(root, /Conversas abertas/)?.textContent).toContain("1");
+      expect(item(root, /Conversas resolvidas/)?.textContent).toContain("2");
+      expect(item(root, /Comentar seleção/)?.textContent).toContain("Ctrl+Alt+M");
+      expect(root.ownerDocument!.activeElement).toBe(item(root, /Mostrar comentários/));
+    });
+
+    it("Mostrar comentários abre o painel; de novo, esconde", async () => {
+      const { root } = await opened();
+      item(root, /Mostrar comentários/)!.click();
+      await settle();
+      expect(reviewAside(root)?.hidden).toBe(false);
+      expect(menu(root)?.hidden).toBe(true);
+      menuButton(root)!.click();
+      expect(item(root, /Mostrar comentários/)?.getAttribute("aria-checked")).toBe("true");
+      item(root, /Mostrar comentários/)!.click();
+      expect(reviewAside(root)?.hidden).toBe(true);
+    });
+
+    it("Conversas resolvidas abre o painel já na aba Resolvidos", async () => {
+      const { core, root } = await opened();
+      item(root, /Conversas resolvidas/)!.click();
+      await settle();
+      expect(reviewAside(root)?.hidden).toBe(false);
+      const tab = [...root.querySelectorAll<HTMLElement>(".review-tab")].find((t) =>
+        /Resolvidos/.test(t.textContent ?? ""),
+      );
+      expect(tab?.getAttribute("aria-selected")).toBe("true");
+      expect(core.calls("list_threads").at(-1)?.args).toEqual({ status: "resolved" });
+
+      menuButton(root)!.click();
+      item(root, /Conversas abertas/)!.click();
+      await settle();
+      expect(core.calls("list_threads").at(-1)?.args).toEqual({ status: "open" });
+    });
+
+    it("Comentar seleção segue o botão Comentar", async () => {
+      const { root, ws } = await opened();
+      expect(item(root, /Comentar seleção/)?.disabled).toBe(true);
+      menuButton(root)!.click();
+      ws.editor()!.view.dispatch({ selection: { anchor: 0, head: 12 } });
+      menuButton(root)!.click();
+      expect(item(root, /Comentar seleção/)?.disabled).toBe(false);
+      item(root, /Comentar seleção/)!.click();
+      await settle();
+      expect(root.querySelector(".review-draft .review-quote")?.textContent).toBe("= Introdução");
+    });
+
+    it("Escape e clique fora fecham o menu; setas andam entre as opções", async () => {
+      const { root } = await opened();
+      const list = menu(root)!;
+      const doc = root.ownerDocument!;
+      list.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      expect(doc.activeElement).not.toBe(item(root, /Mostrar comentários/));
+      expect(list.contains(doc.activeElement)).toBe(true);
+      list.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(list.hidden).toBe(true);
+      expect(menuButton(root)?.getAttribute("aria-expanded")).toBe("false");
+      expect(doc.activeElement).toBe(menuButton(root));
+      menuButton(root)!.click();
+      root.querySelector<HTMLElement>(".ws-editor")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      expect(list.hidden).toBe(true);
+    });
+  });
+});

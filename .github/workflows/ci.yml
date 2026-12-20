@@ -217,10 +217,19 @@ jobs:
           PRELO_PERF_LIMIT_MS: "250"
         run: cargo test --release --manifest-path src-tauri/Cargo.toml --features perf --test perf_preview -- --nocapture --test-threads=1
 
+      # Revisão com 500 conversas num artigo de 40 páginas (004, T054; SC-005): criar, resolver
+      # e reabrir até o ReviewUpdate em p95 ≤ 200 ms; a prévia segue dentro da guarda de 250 ms.
+      - name: Teste de desempenho da revisão (release)
+        env:
+          PRELO_PERF_REVIEW_LIMIT_MS: "200"
+          PRELO_PERF_LIMIT_MS: "250"
+        run: cargo test --release --manifest-path src-tauri/Cargo.toml --features perf --test perf_review -- --nocapture --test-threads=1
+
   # Equivalência com o `typst` de linha de comando (T070; FR-031, SC-005): o PDF do Prelo e o do
   # `typst` 0.15.1, com o mesmo conjunto de fontes, renderizados e comparados página a página
-  # (src-tauri/tests/equivalence.rs, feature `equivalence`). O `typst` é instalado só neste job,
-  # do release oficial com SHA-256 fixado; o job `verify` e o app continuam sem `typst` (FR-010).
+  # (src-tauri/tests/equivalence.rs e review_typ_pure.rs da 004, feature `equivalence`). O
+  # `typst` é instalado só neste job, do release oficial com SHA-256 fixado; o job `verify` e o
+  # app continuam sem `typst` (FR-010).
   equivalence:
     name: equivalence (${{ matrix.os }})
     needs: changes
@@ -269,7 +278,8 @@ jobs:
           if command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
           echo "${{ matrix.sha256 }}  $dir/${{ matrix.asset }}" | $sum -c -
           case "${{ matrix.asset }}" in
-            *.zip) unzip -q "$dir/${{ matrix.asset }}" -d "$dir" ;;
+            # O Git Bash do runner Windows deixou de trazer o unzip; o 7z vem na imagem.
+            *.zip) if command -v unzip >/dev/null; then unzip -q "$dir/${{ matrix.asset }}" -d "$dir"; else 7z x -y -bd -o"$dir" "$dir/${{ matrix.asset }}" >/dev/null; fi ;;
             *) tar -xJf "$dir/${{ matrix.asset }}" -C "$dir" ;;
           esac
           bin="$(find "$dir" -type f \( -name typst -o -name typst.exe \) | head -n 1)"
@@ -282,7 +292,7 @@ jobs:
         env:
           PRELO_EQUIVALENCE_REQUIRED: "1"
           PRELO_EQUIVALENCE_OUT: ${{ runner.temp }}/equivalence
-        run: cargo test --manifest-path src-tauri/Cargo.toml --features equivalence --test equivalence -- --nocapture
+        run: cargo test --manifest-path src-tauri/Cargo.toml --features equivalence --test equivalence --test review_typ_pure -- --nocapture
 
       - name: PDFs que diferem (em falha)
         if: failure()

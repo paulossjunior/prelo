@@ -18,7 +18,8 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
-import { toIpcError, type Change, type Diagnostic, type Ipc, type IpcError } from "../ipc";
+import { toIpcError, type Change, type Diagnostic, type Ipc, type IpcError, type ReviewRange } from "../ipc";
+import { reviewMarks, setActiveThread, setReviewRanges } from "../review/marks";
 import "../workspace.css";
 import { completionExtension } from "./completion";
 import { styleNonce } from "./csp";
@@ -37,6 +38,8 @@ export interface EditorOptions {
   onSaved?: (savedAt: string) => void;
   /** Espera depois da última edição antes de pedir os tokens de realce (ms). */
   tokenDelayMs?: number;
+  /** Clique numa marca de comentário (004, FR-012). */
+  onSelectThread?: (threadId: string) => void;
 }
 
 export interface EditorHandle {
@@ -56,6 +59,14 @@ export interface EditorHandle {
    * estavam; fica fora do histórico (desfazer não volta ao texto antigo).
    */
   reload(text: string, version: number): void;
+  /** Marca os trechos com conversas abertas deste arquivo (004, FR-010). */
+  setReviewRanges(ranges: ReviewRange[]): void;
+  /** Destaca as marcas de uma conversa (ou nenhuma). */
+  setActiveThread(threadId: string | null): void;
+  /** Seleção principal em UTF-16 (vazia quando `from === to`). */
+  selection(): { from: number; to: number };
+  /** Seleciona o trecho, rola até ele e põe o foco no editor. */
+  select(from: number, to: number): void;
   destroy(): void;
 }
 
@@ -192,7 +203,10 @@ export function mountEditor(parent: HTMLElement, opts: EditorOptions): EditorHan
     highlightExtension(),
     sendChanges,
   ];
-  if (isTypst(path)) extensions.push(completionExtension({ ipc, path, flush }));
+  if (isTypst(path)) {
+    extensions.push(completionExtension({ ipc, path, flush }));
+    extensions.push(reviewMarks({ onSelect: (id) => opts.onSelectThread?.(id) }));
+  }
   // Sem o nonce a CSP bloqueia o tema base do CodeMirror (ver ./csp.ts).
   const nonce = styleNonce(parent.ownerDocument);
   if (nonce) extensions.push(EditorView.cspNonce.of(nonce));
@@ -220,6 +234,23 @@ export function mountEditor(parent: HTMLElement, opts: EditorOptions): EditorHan
       version = newVersion;
       desynced = false;
       scheduleTokens();
+    },
+    setReviewRanges(ranges) {
+      setReviewRanges(view, path, ranges);
+    },
+    setActiveThread(threadId) {
+      setActiveThread(view, threadId);
+    },
+    selection() {
+      const { from, to } = view.state.selection.main;
+      return { from, to };
+    },
+    select(from, to) {
+      const length = view.state.doc.length;
+      const a = Math.min(Math.max(0, from), length);
+      const b = Math.min(Math.max(a, to), length);
+      view.dispatch({ selection: { anchor: a, head: b }, scrollIntoView: true });
+      view.focus();
     },
     destroy() {
       destroyed = true;

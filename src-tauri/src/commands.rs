@@ -272,6 +272,8 @@ struct OpenProject {
     main_missing: bool,
     /// Arquivos não abertos que mudaram no disco, para a próxima compilação reler.
     disk: DiskChanges,
+    /// Comentários: `review.json` e documentos CRDT dos `.typ` abertos (004).
+    review: crate::review::ProjectReview,
 }
 
 impl OpenProject {
@@ -458,6 +460,11 @@ pub struct AppState {
     /// Ofertas de cópia para o projeto (D-13) e quem as recebe (em produção, o `emit`).
     offers: Arc<Mutex<CopyOffers>>,
     offer_listener: Arc<RwLock<Option<CopyOfferListener>>>,
+    /// Assinantes do `ReviewUpdate` (004).
+    review: Arc<crate::review::ReviewHub>,
+    /// `settings.json` com o nome de exibição (004, research R6); `None` se o sistema não
+    /// tem pasta de configuração.
+    settings_path: Option<PathBuf>,
 }
 
 /// Quem recebe cada oferta nova de cópia para o projeto.
@@ -482,6 +489,8 @@ impl AppState {
             trust: Trust::default(),
             offers: Arc::default(),
             offer_listener: Arc::default(),
+            review: Arc::default(),
+            settings_path: crate::review::identity::settings_path(),
         }
     }
 
@@ -588,11 +597,22 @@ impl AppState {
     /// diálogo nativo do núcleo (`create_project_dialog`) e pelos testes.
     ///
     /// Pasta não vazia → `folder_not_empty` sem escrever nada; o projeto aberto, se houver,
-    /// continua aberto em qualquer recusa.
+    /// continua aberto em qualquer recusa. Com nome de exibição, quem criou fica registrado
+    /// como dono em `.prelo/project.json` (FR-027 da 004).
     pub fn create_project(&self, folder: &Path) -> Result<ProjectInfo, String> {
         let root = crate::project::create::create_project(folder, EMBEDDED_TYPST)
             .map_err(|e| e.code().to_owned())?;
-        self.open_project(&root).map_err(|_| "not_found".to_owned())
+        let info = self
+            .open_project(&root)
+            .map_err(|_| "not_found".to_owned())?;
+        // FR-027 (004): quem cria o projeto no Prelo é o dono. Sem nome de exibição ainda, o
+        // dono é perguntado na primeira ação que exige dono.
+        if self.display_name().is_some() {
+            if let Err(e) = self.claim_ownership() {
+                eprintln!("prelo: dono do projeto novo não registrado: {e}");
+            }
+        }
+        Ok(info)
     }
 
     /// Abre o projeto em `root` (canonicalizada uma vez). Chamado pelo diálogo nativo do
@@ -605,6 +625,7 @@ impl AppState {
         let scope = Scope::new(root)?;
         let record = record::load(scope.root(), EMBEDDED_TYPST);
         let watcher = self.watch_root(scope.root());
+        let review = crate::review::ProjectReview::load(&scope);
         let mut project = OpenProject {
             scope,
             record,
@@ -613,6 +634,7 @@ impl AppState {
             _watcher: watcher,
             main_missing: false,
             disk: DiskChanges::default(),
+            review,
         };
         project.create_missing_record();
         project.main_missing = !project.main_exists();
@@ -625,6 +647,8 @@ impl AppState {
         }
         project.recompile();
         let info = project.info();
+        self.review.clear();
+        self.review.emit(&project.review.update("loaded"));
         *guard = Some(project);
         Ok(info)
     }
@@ -694,6 +718,8 @@ impl AppState {
             Err(_) => DiskChange::Ignored,
         };
         if outcome == DiskChange::Reloaded {
+            let text = file.text().to_owned();
+            project.review.disk_replaced(path.relative(), &text);
             project.recompile();
         }
         outcome
@@ -729,8 +755,11 @@ impl AppState {
                         .read(path.relative())
                         .map_err(|r| refusal_code(&r))?;
                     file.keep_disk(bytes)?;
+                    let text = file.text().to_owned();
+                    project.review.disk_replaced(path.relative(), &text);
                 }
             }
+            let file = project.files.get(path.relative()).ok_or(NOT_FOUND)?;
             let opened = OpenedFile {
                 text: file.text().to_owned(),
                 version: file.version(),
@@ -765,6 +794,7 @@ impl AppState {
         self.offers().reset(generation);
         let offers = self.offers.clone();
         let listener = self.offer_listener.clone();
+        let review = self.review.clone();
         let (tx, rx) = mpsc::channel();
         std::thread::Builder::new()
             .name(format!("prelo-offers-{generation}"))
@@ -788,10 +818,228 @@ impl AppState {
                     if tx.send(compilation).is_err() {
                         break;
                     }
+                    // No máximo um `anchors_moved` por compilação (contracts/ipc.md da 004).
+                    review.flush_moved();
                 }
             })
             .expect("falha ao criar a thread das ofertas de cópia");
         rx
+    }
+
+    /// Usa `path` como `settings.json` (testes; em produção, a pasta de configuração do
+    /// sistema).
+    pub fn with_settings_path(mut self, path: PathBuf) -> Self {
+        self.settings_path = Some(path);
+        self
+    }
+
+    /// Nome de exibição lido agora das preferências (nunca da interface).
+    pub fn display_name(&self) -> Option<String> {
+        let path = self.settings_path.as_ref()?;
+        crate::review::identity::load(path)
+            .display_name()
+            .map(str::to_owned)
+    }
+
+    /// `get_identity` (contracts/ipc.md da 004): sem projeto, `owner` é `None`.
+    pub fn identity(&self) -> Identity {
+        let display_name = self.display_name();
+        let owner = self
+            .lock()
+            .as_ref()
+            .and_then(|p| p.record.record.owner().map(str::to_owned));
+        let is_owner = display_name.is_some() && display_name == owner;
+        Identity {
+            display_name,
+            owner,
+            is_owner,
+        }
+    }
+
+    /// `set_display_name`: apara, valida (`invalid_name`) e grava (`write_failed`).
+    pub fn set_display_name(&self, name: &str) -> Result<String, String> {
+        use crate::review::identity::{self, IdentityError};
+        let path = self.settings_path.as_ref().ok_or("write_failed")?;
+        match identity::set_display_name(path, name) {
+            Ok(settings) => Ok(settings.display_name().unwrap_or_default().to_owned()),
+            Err(IdentityError::InvalidName) => Err("invalid_name".into()),
+            Err(IdentityError::Io(e)) => {
+                eprintln!("prelo: preferências não gravadas: {e}");
+                Err("write_failed".into())
+            }
+        }
+    }
+
+    /// Roda `f` sobre a revisão do projeto aberto com a pessoa local como autora: o nome vem
+    /// das preferências e o dono do `project.json`, nunca da interface (FR-020).
+    fn with_review<T>(
+        &self,
+        f: impl FnOnce(&mut crate::review::ProjectReview, crate::review::Actor<'_>) -> T,
+    ) -> Result<T, String> {
+        let name = self.display_name();
+        let mut guard = self.lock();
+        let project = guard.as_mut().ok_or(NO_PROJECT)?;
+        let owner = project.record.record.owner().map(str::to_owned);
+        let actor = crate::review::Actor {
+            name: name.as_deref(),
+            owner: owner.as_deref(),
+        };
+        Ok(f(&mut project.review, actor))
+    }
+
+    /// Caminho de um `.typ` para comentar: fora da raiz (absoluto, `..` ou link) →
+    /// `out_of_scope` (contracts/ipc.md da 004).
+    fn review_path(&self, requested: &str) -> Result<String, String> {
+        let escapes =
+            is_absolute(requested) || requested.split(['/', '\\']).any(|part| part == "..");
+        if escapes {
+            return Err("out_of_scope".into());
+        }
+        let guard = self.lock();
+        let project = guard.as_ref().ok_or(NO_PROJECT)?;
+        match validate_path(&project.scope, requested) {
+            Ok(path) => Ok(path.relative),
+            Err(OUTSIDE) => Err("out_of_scope".into()),
+            Err(code) => Err(code.into()),
+        }
+    }
+
+    /// `create_thread`: cria a conversa e avisa a interface (`ReviewUpdate` `changed`).
+    pub fn create_thread(
+        &self,
+        path: &str,
+        from: u32,
+        to: u32,
+        body: &str,
+    ) -> Result<crate::review::ThreadView, String> {
+        let relative = self.review_path(path)?;
+        self.with_review(|review, actor| {
+            let view = review.create_thread(actor, &relative, from, to, body)?;
+            Ok((view, review.update("changed")))
+        })?
+        .map(|(view, update)| {
+            self.review.emit(&update);
+            view
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
+    /// `reply`: acrescenta uma mensagem; o estado da conversa não muda.
+    pub fn reply(&self, thread_id: &str, body: &str) -> Result<crate::review::ThreadView, String> {
+        self.with_review(|review, actor| {
+            let view = review.reply(actor, thread_id, body)?;
+            Ok((view, review.update("changed")))
+        })?
+        .map(|(view, update)| {
+            self.review.emit(&update);
+            view
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
+    /// `set_thread_status`: resolver ou reabrir; avisa a interface (`changed`).
+    pub fn set_thread_status(
+        &self,
+        thread_id: &str,
+        status: crate::review::file::Status,
+    ) -> Result<crate::review::ThreadView, String> {
+        self.with_review(|review, actor| {
+            let view = review.set_thread_status(actor, thread_id, status)?;
+            Ok((view, review.update("changed")))
+        })?
+        .map(|(view, update)| {
+            self.review.emit(&update);
+            view
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
+    /// Roda uma ação de revisão e, se der certo, avisa a interface (`ReviewUpdate` `changed`).
+    fn review_action<T>(
+        &self,
+        f: impl FnOnce(
+            &mut crate::review::ProjectReview,
+            crate::review::Actor<'_>,
+        ) -> Result<T, &'static str>,
+    ) -> Result<T, String> {
+        self.with_review(|review, actor| {
+            let value = f(review, actor)?;
+            Ok((value, review.update("changed")))
+        })?
+        .map(|(value, update)| {
+            self.review.emit(&update);
+            value
+        })
+        .map_err(|e: &str| e.to_owned())
+    }
+
+    /// `delete_message`: só o autor (FR-017).
+    pub fn delete_message(
+        &self,
+        thread_id: &str,
+        message_id: &str,
+    ) -> Result<crate::review::ThreadView, String> {
+        self.review_action(|r, a| r.delete_message(a, thread_id, message_id))
+    }
+
+    /// `delete_thread`: quem abriu ou o dono, com confirmação (FR-018).
+    pub fn delete_thread(&self, thread_id: &str, confirm: bool) -> Result<(), String> {
+        self.review_action(|r, a| r.delete_thread(a, thread_id, confirm))
+    }
+
+    /// `delete_resolved`: só o dono, com confirmação (FR-019).
+    pub fn delete_resolved(&self, confirm: bool) -> Result<usize, String> {
+        self.review_action(|r, a| r.delete_resolved(a, confirm))
+    }
+
+    /// `reanchor_thread`: âncora nova no trecho dado (FR-009).
+    pub fn reanchor_thread(
+        &self,
+        thread_id: &str,
+        path: &str,
+        from: u32,
+        to: u32,
+    ) -> Result<crate::review::ThreadView, String> {
+        let relative = self.review_path(path)?;
+        self.review_action(|r, a| r.reanchor_thread(a, thread_id, &relative, from, to))
+    }
+
+    /// `claim_ownership` (FR-027): a pessoa local vira dona do projeto aberto, se não há dono.
+    pub fn claim_ownership(&self) -> Result<String, String> {
+        let name = self.display_name();
+        let mut guard = self.lock();
+        let project = guard.as_mut().ok_or(NO_PROJECT)?;
+        let root = project.scope.root().to_owned();
+        let owner =
+            crate::review::identity::claim_ownership(&root, &mut project.record, name.as_deref())?;
+        // As permissões (`can`) mudam: a interface relê as conversas.
+        self.review.emit(&project.review.update("changed"));
+        Ok(owner)
+    }
+
+    /// `list_threads` da aba pedida.
+    pub fn list_threads(
+        &self,
+        status: crate::review::file::Status,
+    ) -> Result<Vec<crate::review::ThreadView>, String> {
+        self.with_review(|review, actor| review.list_threads(actor, status))
+    }
+
+    /// `known_names`: nomes que a caixa de menção sugere.
+    pub fn known_names(&self) -> Result<Vec<String>, String> {
+        self.with_review(|review, actor| review.known_names(actor))
+    }
+
+    /// Assina a revisão: `sink` recebe cada `ReviewUpdate` (contracts/ipc.md da 004).
+    pub fn subscribe_review(
+        &self,
+        sink: impl Fn(&crate::review::ReviewUpdate) + Send + Sync + 'static,
+    ) {
+        self.review.subscribe(Arc::new(sink));
+        // Como a prévia: quem assina recebe logo o estado atual, se há projeto aberto.
+        if let Some(project) = self.lock().as_ref() {
+            self.review.emit(&project.review.update("loaded"));
+        }
     }
 
     /// Assina a prévia: `sink` recebe cada `PreviewUpdate`, e logo a prévia atual, se houver.
@@ -886,16 +1134,32 @@ impl AppState {
             .and_then(|synced| synced.jump_from_click(page, x_pt, y_pt)))
     }
 
-    /// Títulos de seção do último documento bom, em ordem (US4, FR-005); vazio sem prévia.
+    /// Títulos de seção do último documento bom, em ordem (US4 da 003, FR-005), com as
+    /// conversas abertas de cada um (US4 da 004, FR-013); vazio sem prévia.
     pub fn outline(&self) -> Result<Vec<OutlineItem>, String> {
-        if self.lock().is_none() {
-            return Err(NO_PROJECT.into());
-        }
-        Ok(self
+        let starts = {
+            let guard = self.lock();
+            let project = guard.as_ref().ok_or(NO_PROJECT)?;
+            project.review.open_starts()
+        };
+        let mut items = self
             .preview
             .synced()
             .map(|synced| synced.outline())
-            .unwrap_or_default())
+            .unwrap_or_default();
+        let sections: Vec<_> = items
+            .iter()
+            .map(|i| crate::review::outline::Section {
+                level: i.level,
+                path: &i.path,
+                line: i.line,
+            })
+            .collect();
+        let counts = crate::review::outline::open_per_section(&sections, &starts);
+        for (item, count) in items.iter_mut().zip(counts) {
+            item.open_comments = count;
+        }
+        Ok(items)
     }
 
     /// Posições na prévia do trecho em `offset` (US4).
@@ -915,23 +1179,32 @@ impl AppState {
     }
 
     pub fn open_file(&self, requested: &str) -> Result<OpenedFile, String> {
+        let hub = self.review.clone();
         self.with_path(requested, |project, path| {
-            if let Some(file) = project.files.get(path.relative()) {
-                return Ok(OpenedFile {
+            let opened = match project.files.get(path.relative()) {
+                Some(file) => OpenedFile {
                     text: file.text().to_owned(),
                     version: file.version(),
-                });
-            }
-            let bytes = project
-                .scope
-                .read(path.relative())
-                .map_err(|r| refusal_code(&r))?;
-            let file = OpenFile::from_bytes(bytes)?;
-            let opened = OpenedFile {
-                text: file.text().to_owned(),
-                version: file.version(),
+                },
+                None => {
+                    let bytes = project
+                        .scope
+                        .read(path.relative())
+                        .map_err(|r| refusal_code(&r))?;
+                    let file = OpenFile::from_bytes(bytes)?;
+                    let opened = OpenedFile {
+                        text: file.text().to_owned(),
+                        version: file.version(),
+                    };
+                    project.files.insert(path.relative().to_owned(), file);
+                    opened
+                }
             };
-            project.files.insert(path.relative().to_owned(), file);
+            // Comentários do arquivo que passa a estar no editor (004).
+            if path.relative().ends_with(".typ") {
+                project.review.open_doc(path.relative(), &opened.text);
+                hub.emit(&project.review.update("loaded"));
+            }
             Ok(opened)
         })
     }
@@ -945,6 +1218,14 @@ impl AppState {
         self.with_path(requested, |project, path| {
             let file = project.files.get_mut(path.relative()).ok_or(NOT_FOUND)?;
             let version = file.edit(version, changes)?;
+            // O documento CRDT recebe os mesmos deltas, na mesma seção travada (004, T013).
+            project.review.edit(path.relative(), changes);
+            if project.review.active() == Some(path.relative())
+                && project.review.has_open_threads_in(path.relative())
+            {
+                self.review
+                    .defer_moved(project.review.update("anchors_moved"));
+            }
             // A prévia acompanha o texto não salvo (FR-013).
             project.recompile();
             Ok(version)
@@ -998,6 +1279,16 @@ impl AppState {
                 .and_then(|path| file.save(path.absolute()));
             if saved.is_err() {
                 failed.push(relative.clone());
+            }
+        }
+        // Estado CRDT no mesmo ciclo do salvamento (research.md R3): só dos arquivos cujo texto
+        // já está no disco, para o estado nunca adiantar o `.typ`.
+        for relative in project.review.doc_paths() {
+            let on_disk = project.files.get(&relative).is_some_and(|f| !f.is_dirty());
+            if on_disk {
+                if let Err(e) = project.review.save_doc(&relative) {
+                    eprintln!("prelo: estado das âncoras de {relative} não gravado: {e}");
+                }
             }
         }
         failed.sort();
@@ -1133,6 +1424,74 @@ impl AppState {
     pub fn export_pdf(&self, path: &Path) -> Result<Exported, ExportError> {
         let (source, _, _) = self.export_source()?;
         crate::compile::export::export(&source, path)
+    }
+
+    /// Documento do PDF com comentários (US5, FR-028): a última prévia `Ok` com as conversas
+    /// abertas e não destacadas na margem. Recusa como o PDF final (FR-029).
+    pub fn pdf_with_comments_document(&self) -> Result<PagedDocument, ExportError> {
+        Ok(self.pdf_with_comments()?.1)
+    }
+
+    /// Grava o PDF com comentários em `path` (o caminho do diálogo nativo; nunca vem da
+    /// interface). Não altera `.typ`, `.prelo/` nem o PDF final (FR-029).
+    pub fn export_pdf_with_comments(&self, path: &Path) -> Result<Exported, ExportError> {
+        let (compile_id, document) = self.pdf_with_comments()?;
+        let bytes = crate::compile::export::pdf(&document).map_err(ExportError::CompileErrors)?;
+        crate::fs::save::write_atomic(path, &bytes).map_err(|e| {
+            eprintln!("prelo: falha ao gravar o PDF com comentários: {e}");
+            ExportError::WriteFailed
+        })?;
+        Ok(Exported { compile_id })
+    }
+
+    /// Passagens 1 e 2 de `review::pdf` sobre a última prévia `Ok`.
+    fn pdf_with_comments(&self) -> Result<(u64, PagedDocument), ExportError> {
+        use crate::review::pdf::{Note, NoteMessage};
+        let (source, _, _) = self.export_source()?;
+        let (threads, offsets) = self
+            .with_review(|review, actor| {
+                (
+                    review.list_threads(actor, crate::review::file::Status::Open),
+                    review.open_offsets(),
+                )
+            })
+            .map_err(|_| ExportError::NoProject)?;
+        let synced = self.preview.synced();
+        let notes = threads
+            .into_iter()
+            .filter(|t| !t.detached)
+            .filter_map(|t| {
+                // Arquivo fora do editor: `range` vem vazio; o início sai do estado em disco.
+                let from = t
+                    .range
+                    .map(|r| r.from)
+                    .or_else(|| offsets.get(&t.id).copied())?;
+                let at = synced
+                    .as_ref()
+                    .and_then(|s| s.position_of(&t.path, from as usize))
+                    .map(|j| (j.page, j.x_pt, j.y_pt));
+                Some(Note {
+                    at,
+                    quote: t.quote,
+                    messages: t
+                        .messages
+                        .into_iter()
+                        .map(|m| NoteMessage {
+                            author: m.author,
+                            at: m.at,
+                            body: m.body,
+                            mentions: m.mentions,
+                            deleted: m.deleted,
+                        })
+                        .collect(),
+                })
+            })
+            .collect();
+        let pdf =
+            crate::compile::export::pdf(&source.document).map_err(ExportError::CompileErrors)?;
+        let document = crate::review::pdf::compose(&source.document, pdf, notes)
+            .map_err(ExportError::CompileErrors)?;
+        Ok((source.compile_id, document))
     }
 
     /// Versões embutida e registrada (contracts/ipc.md `compiler_info`).
@@ -1462,6 +1821,259 @@ pub fn compile_now(
     state
         .compile_now()
         .map(|compile_id| CompileNowResult { compile_id })
+}
+
+/// `get_identity` (004).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identity {
+    pub display_name: Option<String>,
+    pub owner: Option<String>,
+    pub is_owner: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NameArgs {
+    name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisplayNameResult {
+    display_name: String,
+}
+
+/// Nome de exibição e dono do projeto aberto (004).
+#[tauri::command(async)]
+pub fn get_identity(state: State<'_, AppState>, request: Request<'_>) -> Result<Identity, String> {
+    no_args(&request)?;
+    Ok(state.identity())
+}
+
+/// Grava o nome de exibição nas preferências (004, FR-005).
+#[tauri::command(async)]
+pub fn set_display_name(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<DisplayNameResult, String> {
+    let NameArgs { name } = args(&request)?;
+    state
+        .set_display_name(&name)
+        .map(|display_name| DisplayNameResult { display_name })
+}
+
+/// Canal da revisão: recebe cada `ReviewUpdate` (004). Assinar de novo troca o canal.
+#[tauri::command(async)]
+pub fn subscribe_review(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+    channel: Channel<crate::review::ReviewUpdate>,
+) -> Result<(), String> {
+    let _: ChannelArgs = args(&request)?;
+    state.subscribe_review(move |update| {
+        let _ = channel.send(update.clone());
+    });
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CreateThreadArgs {
+    path: String,
+    from: u32,
+    to: u32,
+    body: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReplyArgs {
+    thread_id: String,
+    body: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ListThreadsArgs {
+    status: TabArg,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum TabArg {
+    Open,
+    Resolved,
+}
+
+/// Abre uma conversa no trecho `[from, to)` de um `.typ` aberto (004, FR-001).
+#[tauri::command(async)]
+pub fn create_thread(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let CreateThreadArgs {
+        path,
+        from,
+        to,
+        body,
+    } = args(&request)?;
+    state.create_thread(&path, from, to, &body)
+}
+
+/// Responde numa conversa (004, FR-003).
+#[tauri::command(async)]
+pub fn reply(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let ReplyArgs { thread_id, body } = args(&request)?;
+    state.reply(&thread_id, &body)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct StatusArgs {
+    thread_id: String,
+    status: TabArg,
+}
+
+impl From<TabArg> for crate::review::file::Status {
+    fn from(tab: TabArg) -> Self {
+        match tab {
+            TabArg::Open => Self::Open,
+            TabArg::Resolved => Self::Resolved,
+        }
+    }
+}
+
+/// Resolve ou reabre uma conversa (004, FR-015). Não há "aceitar" nem "rejeitar" (D-03).
+#[tauri::command(async)]
+pub fn set_thread_status(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let StatusArgs { thread_id, status } = args(&request)?;
+    state.set_thread_status(&thread_id, status.into())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct DeleteMessageArgs {
+    thread_id: String,
+    message_id: String,
+}
+
+/// `confirm` ausente vale `false` (→ `confirmation_required`, contracts/ipc.md).
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct DeleteThreadArgs {
+    thread_id: String,
+    #[serde(default)]
+    confirm: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DeleteResolvedArgs {
+    #[serde(default)]
+    confirm: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+struct ReanchorArgs {
+    thread_id: String,
+    path: String,
+    from: u32,
+    to: u32,
+}
+
+#[derive(Serialize)]
+pub struct Empty {}
+
+#[derive(Serialize)]
+pub struct Deleted {
+    deleted: usize,
+}
+
+#[derive(Serialize)]
+pub struct Owner {
+    owner: String,
+}
+
+/// Apaga uma mensagem da própria pessoa (004, FR-017).
+#[tauri::command(async)]
+pub fn delete_message(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let DeleteMessageArgs {
+        thread_id,
+        message_id,
+    } = args(&request)?;
+    state.delete_message(&thread_id, &message_id)
+}
+
+/// Exclui uma conversa inteira, com confirmação (004, FR-018).
+#[tauri::command(async)]
+pub fn delete_thread(state: State<'_, AppState>, request: Request<'_>) -> Result<Empty, String> {
+    let DeleteThreadArgs { thread_id, confirm } = args(&request)?;
+    state.delete_thread(&thread_id, confirm).map(|()| Empty {})
+}
+
+/// Exclui todas as resolvidas; só o dono, com confirmação (004, FR-019).
+#[tauri::command(async)]
+pub fn delete_resolved(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<Deleted, String> {
+    let DeleteResolvedArgs { confirm } = args(&request)?;
+    state
+        .delete_resolved(confirm)
+        .map(|deleted| Deleted { deleted })
+}
+
+/// Reancora uma conversa no trecho dado (004, FR-009).
+#[tauri::command(async)]
+pub fn reanchor_thread(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<crate::review::ThreadView, String> {
+    let ReanchorArgs {
+        thread_id,
+        path,
+        from,
+        to,
+    } = args(&request)?;
+    state.reanchor_thread(&thread_id, &path, from, to)
+}
+
+/// Registra a pessoa local como dona do projeto, se ainda não há dono (004, FR-027).
+#[tauri::command(async)]
+pub fn claim_ownership(state: State<'_, AppState>, request: Request<'_>) -> Result<Owner, String> {
+    no_args(&request)?;
+    state.claim_ownership().map(|owner| Owner { owner })
+}
+
+/// Conversas abertas ou resolvidas (004, FR-010/FR-016).
+#[tauri::command(async)]
+pub fn list_threads(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<Vec<crate::review::ThreadView>, String> {
+    let ListThreadsArgs { status } = args(&request)?;
+    state.list_threads(status.into())
+}
+
+/// Nomes conhecidos para a menção (004, FR-004).
+#[tauri::command(async)]
+pub fn known_names(
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<Vec<String>, String> {
+    no_args(&request)?;
+    state.known_names()
 }
 
 #[tauri::command(async)]

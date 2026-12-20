@@ -33,6 +33,18 @@ describe("job perf", () => {
     expect(test?.env?.PRELO_PERF_LIMIT_MS).toBe("250");
   });
 
+  it("roda também o desempenho da revisão (004, T054; SC-005), com limite de 200 ms", () => {
+    const steps = ci().jobs.perf.steps as Step[];
+    const test = steps.find((s) => s.run?.includes("--test perf_review"));
+    expect(test?.run).toContain("--release");
+    expect(test?.run).toContain("--features perf");
+    expect(test?.env?.PRELO_PERF_REVIEW_LIMIT_MS).toBe("200");
+    expect(test?.env?.PRELO_PERF_LIMIT_MS).toBe("250");
+    const src = read("src-tauri", "tests", "perf_review.rs");
+    expect(src).toContain('#![cfg(feature = "perf")]');
+    expect(src).toMatch(/const REVIEW_LIMIT_MS: u64 = 200;/);
+  });
+
   it("não barra a release (tag)", () => {
     expect(String(ci().jobs.perf.if)).toContain("refs/tags/");
   });

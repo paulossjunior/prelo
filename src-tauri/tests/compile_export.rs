@@ -346,3 +346,36 @@ fn ipc_com_versao_diferente_responde_compiler_version_mismatch() {
         Err(json!("compiler_version_mismatch"))
     );
 }
+
+// ---------------------------------------------------------------- PDF com comentários (004, US5)
+
+#[test]
+fn ipc_pdf_com_comentarios_recusa_antes_do_dialogo() {
+    let (_app, window) = app(AppState::default());
+    assert_eq!(
+        invoke(&window, "export_pdf_with_comments_dialog", json!({})),
+        Err(json!("no_project"))
+    );
+    assert_eq!(
+        invoke(
+            &window,
+            "export_pdf_with_comments_dialog",
+            json!({ "path": "/tmp/x.pdf" })
+        ),
+        Err(json!("invalid_arguments"))
+    );
+}
+
+#[test]
+fn ipc_pdf_com_comentarios_com_erro_de_compilacao_responde_compile_errors() {
+    let (_project, state, updates, _first) = opened("artigo-basico");
+    append(&state, "\n#variavel_que_nao_existe\n");
+    let bad = next(&updates, false);
+    let (_app, window) = app(state);
+    let err = invoke(&window, "export_pdf_with_comments_dialog", json!({})).unwrap_err();
+    assert_eq!(err["code"], json!("compile_errors"));
+    assert_eq!(
+        err["diagnostics"],
+        serde_json::to_value(&bad.diagnostics).unwrap()
+    );
+}

@@ -175,8 +175,7 @@ fn link_em_fonts_para_fora_do_projeto_nao_e_lido() {
 
     // Arquivo de fonte que é link para fora.
     let project = project_with_font_text(PROJECT_FONT);
-    if symlink(&font, &project.path(&format!("fonts/{FONT_FILE}"))).is_err() {
-        eprintln!("sem permissão para criar link; teste pulado");
+    if !support::symlink_or_skip(&font, &project.path(&format!("fonts/{FONT_FILE}"))) {
         return;
     }
     let (doc, diagnostics) = compile(&project.root());

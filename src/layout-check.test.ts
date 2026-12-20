@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountEditor } from "./editor/editor";
 import { mountEditorZoom } from "./editor/zoom";
-import { editorZoomProblems, layoutProblems, lintMarkerProblems, openAllPanes, paneLayoutProblems, previewZoomProblems, watchCspViolations } from "./layout-check";
+import { editorZoomProblems, layoutProblems, lintMarkerProblems, openAllPanes, paneLayoutProblems, previewZoomProblems, watchCspViolations, widestOffenders } from "./layout-check";
 import { mountPanes } from "./panes";
 import { mountPreview } from "./preview/preview";
 import { fakeCore } from "./testing/fake-core";
@@ -389,5 +389,24 @@ describe("lintMarkerProblems", () => {
     expect(p.join("\n")).toMatch(/tamanho/);
     expect(p.join("\n")).toMatch(/vermelh/);
     ed.destroy();
+  });
+});
+
+
+describe("widestOffenders (achado 1 do QA, T058)", () => {
+  it("aponta o elemento mais externo que passa da janela, não os filhos dele", () => {
+    document.body.innerHTML = `<main class="ws"><header class="ws-top"><button class="btn">x</button></header><div class="ok"></div></main>`;
+    const rights: Record<string, number> = { "MAIN": 900, "HEADER": 1119, "BUTTON": 1119, "DIV": 500 };
+    const spy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        return { right: rights[this.tagName] ?? 0 } as DOMRect;
+      });
+    Object.defineProperty(document.documentElement, "clientWidth", { configurable: true, value: 948 });
+    try {
+      expect(widestOffenders(document)).toEqual(["header.ws-top (1119 px)"]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

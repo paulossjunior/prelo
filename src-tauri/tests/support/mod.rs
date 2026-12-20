@@ -128,6 +128,23 @@ pub fn symlink(target: &Path, link: &Path) -> io::Result<()> {
     }
 }
 
+/// Cria o link ou diz por que o caso foi pulado (achado 9 do QA T058). No Unix criar link
+/// nunca exige permissão, então a falha derruba o teste. No Windows sem modo de
+/// desenvolvedor o caso é pulado com aviso visível, a menos que `PRELO_REQUIRE_SYMLINK`
+/// esteja definido: aí a falha também derruba o teste.
+pub fn symlink_or_skip(target: &Path, link: &Path) -> bool {
+    match symlink(target, link) {
+        Ok(()) => true,
+        Err(e) if cfg!(unix) || std::env::var_os("PRELO_REQUIRE_SYMLINK").is_some() => {
+            panic!("não foi possível criar o link {}: {e}", link.display())
+        }
+        Err(e) => {
+            eprintln!("PULADO: sem permissão para criar link simbólico ({e}); defina PRELO_REQUIRE_SYMLINK para exigir");
+            false
+        }
+    }
+}
+
 /// Cria um FIFO (pipe nomeado). Abrir para leitura sem `O_NONBLOCK` bloquearia o teste.
 #[cfg(unix)]
 pub fn mkfifo(path: &Path) -> io::Result<()> {

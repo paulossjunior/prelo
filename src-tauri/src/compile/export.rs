@@ -151,23 +151,62 @@ pub fn export_pdf_dialog<R: Runtime>(
 ) -> Result<Option<ExportResult>, ExportError> {
     no_args(&request).map_err(|_| ExportError::InvalidArguments)?;
     let (source, name, root) = state.export_source()?;
+    let Some(path) = choose(&window, "Exportar PDF", &root, &format!("{name}.pdf"))? else {
+        return Ok(None);
+    };
+    export(&source, &path)?;
+    Ok(Some(ExportResult {
+        path: path.to_string_lossy().into_owned(),
+    }))
+}
+
+/// "Exportar PDF com comentários" (004, US5; FR-028, FR-029): confere o projeto e a última
+/// prévia antes do diálogo nativo e grava o PDF com as conversas abertas na margem.
+/// Cancelado → `null`.
+#[tauri::command(async)]
+pub fn export_pdf_with_comments_dialog<R: Runtime>(
+    window: Window<R>,
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<Option<ExportResult>, ExportError> {
+    no_args(&request).map_err(|_| ExportError::InvalidArguments)?;
+    let (_, name, root) = state.export_source()?;
+    let Some(path) = choose(
+        &window,
+        "Exportar PDF com comentários",
+        &root,
+        &format!("{name}-comentarios.pdf"),
+    )?
+    else {
+        return Ok(None);
+    };
+    state.export_pdf_with_comments(&path)?;
+    Ok(Some(ExportResult {
+        path: path.to_string_lossy().into_owned(),
+    }))
+}
+
+/// Diálogo nativo de salvar PDF; o caminho escolhido ganha `.pdf` se faltar.
+fn choose<R: Runtime>(
+    window: &Window<R>,
+    title: &str,
+    root: &Path,
+    file_name: &str,
+) -> Result<Option<PathBuf>, ExportError> {
     let Some(chosen) = window
         .dialog()
         .file()
-        .set_parent(&window)
-        .set_title("Exportar PDF")
-        .set_directory(&root)
-        .set_file_name(format!("{name}.pdf"))
+        .set_parent(window)
+        .set_title(title)
+        .set_directory(root)
+        .set_file_name(file_name)
         .add_filter("PDF", &["pdf"])
         .blocking_save_file()
     else {
         return Ok(None);
     };
-    let path = with_pdf_extension(chosen.into_path().map_err(|_| ExportError::WriteFailed)?);
-    export(&source, &path)?;
-    Ok(Some(ExportResult {
-        path: path.to_string_lossy().into_owned(),
-    }))
+    let path = chosen.into_path().map_err(|_| ExportError::WriteFailed)?;
+    Ok(Some(with_pdf_extension(path)))
 }
 
 #[cfg(test)]

@@ -26,7 +26,7 @@ let driver: ChildProcess | undefined;
 
 export const config: WebdriverIO.Config = {
   runner: "local",
-  specs: ["./app.e2e.ts", "./editor.e2e.ts"],
+  specs: ["./app.e2e.ts", "./editor.e2e.ts", "./review.e2e.ts"],
   maxInstances: 1,
   hostname: "127.0.0.1",
   port: 4444,

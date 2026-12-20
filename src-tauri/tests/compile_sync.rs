@@ -260,11 +260,22 @@ fn outline_em_ordem_com_nivel_e_titulos_de_incluido() {
         assert!(item.page < update.pages.len(), "{item:?}");
         assert!(item.y_pt >= 0.0 && item.y_pt <= update.pages[item.page].height_pt);
     }
-    // Serializa no formato do contrato.
+    // Serializa no formato do contrato (`openComments` veio com a 004, FR-013).
     let json = serde_json::to_value(&items[0]).unwrap();
     let mut keys: Vec<_> = json.as_object().unwrap().keys().cloned().collect();
     keys.sort();
-    assert_eq!(keys, ["level", "line", "page", "path", "title", "yPt"]);
+    assert_eq!(
+        keys,
+        [
+            "level",
+            "line",
+            "openComments",
+            "page",
+            "path",
+            "title",
+            "yPt"
+        ]
+    );
 }
 
 #[test]

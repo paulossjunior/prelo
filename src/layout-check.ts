@@ -19,6 +19,26 @@ const scrolls = (el: Element) => /^(auto|scroll)$/.test(getComputedStyle(el).ove
 const TOL = 2;
 
 /**
+ * Elementos mais externos que passam da largura da janela, como `tag.classe (direita px)`:
+ * diz o que fazer encolher quando a janela rola.
+ */
+export function widestOffenders(doc: Document = document, max = 4): string[] {
+  const limit = (doc.scrollingElement ?? doc.documentElement).clientWidth + TOL;
+  const right = (el: Element | null) => (el ? el.getBoundingClientRect().right : 0);
+  const out: string[] = [];
+  for (const el of doc.body.querySelectorAll("*")) {
+    if (out.length >= max) break;
+    // O mais externo que passa: ele passa e o pai não.
+    if (right(el) > limit && right(el.parentElement) <= limit) {
+      const cls = typeof el.className === "string" && el.className ? `.${el.className.trim().split(/\s+/).join(".")}` : "";
+      const pos = getComputedStyle(el).position;
+      out.push(`${el.tagName.toLowerCase()}${cls} (${Math.round(right(el))} px${pos === "static" ? "" : `, ${pos}`})`);
+    }
+  }
+  return out;
+}
+
+/**
  * Problemas de layout da área de trabalho com um arquivo aberto no editor. Vazio quando:
  * os números de linha são uma coluna à esquerda do código, alinhados com as linhas; o editor
  * ocupa só a sua célula e rola por dentro; árvore e prévia rolam cada uma no seu painel; a
@@ -129,7 +149,7 @@ export function previewZoomProblems(doc: Document = document): string[] {
   const page = doc.scrollingElement ?? doc.documentElement;
   if (page.scrollWidth > page.clientWidth + TOL || page.scrollHeight > page.clientHeight + TOL) {
     problems.push(
-      `a 200 % a janela rola (${page.scrollWidth}×${page.scrollHeight} > ${page.clientWidth}×${page.clientHeight})`,
+      `a 200 % a janela rola (${page.scrollWidth}×${page.scrollHeight} > ${page.clientWidth}×${page.clientHeight}; passam: ${widestOffenders(doc).join(", ") || "?"})`,
     );
   }
 
@@ -189,7 +209,9 @@ export function paneLayoutProblems(doc: Document = document): string[] {
     }
     if (scroller && !scrolls(scroller)) problems.push(`com a ${name} recolhida, ${REMAINS[p].scroller} não rola no próprio painel`);
     if (page.scrollWidth > page.clientWidth + TOL || page.scrollHeight > page.clientHeight + TOL) {
-      problems.push(`com a ${name} recolhida, a janela rola (${page.scrollWidth}×${page.scrollHeight})`);
+      problems.push(
+        `com a ${name} recolhida, a janela rola (${page.scrollWidth}×${page.scrollHeight}; passam: ${widestOffenders(doc).join(", ") || "?"})`,
+      );
     }
     r.click();
     if (col(p)!.hidden || col(p)!.getBoundingClientRect().width <= 0) problems.push(`o trilho da ${name} não a reabriu`);

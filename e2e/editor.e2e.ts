@@ -39,7 +39,12 @@ describe("editor com prévia ao vivo (US1)", () => {
 
   it("um erro aparece como diagnóstico no editor", async () => {
     await browser.keys("#funcao-inexistente-do-e2e()\n");
-    await $(".cm-lintRange-error").waitForExist({ timeout: 20_000 });
+    // Consulta dentro da página: o CodeMirror recria as marcas a cada redesenho, e um
+    // `$(…).waitForExist` guardava a referência a um nó que já saiu (stale element).
+    await browser.waitUntil(
+      () => browser.execute(() => document.querySelector(".cm-lintRange-error") !== null),
+      { timeout: 20_000, timeoutMsg: "nenhuma marca de erro (.cm-lintRange-error) no editor" },
+    );
     await expect($(".pv-error")).toBeDisplayed();
     // Barra de status: "<n> erro(s) no documento", e o botão marcado como erro.
     await expect($(".ws-compile")).toHaveText(expect.stringMatching(/\d+ erros? no documento/));

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "threads": {
+    "000000000000000000000000000000a1": {
+      "file": "main.typ",
+      "anchor": {
+        "start": "AAG0AQA=",
+        "end": "AAHIAUE="
+      },
+      "quote": "comentários ancorados",
+      "status": "open",
+      "openedBy": "Ana",
+      "openedAt": "2026-11-26T12:00:00Z",
+      "messages": [
+        {
+          "id": "00000000000000000000000000000001",
+          "author": "Ana",
+          "at": "2026-11-26T12:00:00Z",
+          "body": "<script>alert(\"x\")</script>",
+          "mentions": [],
+          "deleted": false
+        },
+        {
+          "id": "00000000000000000000000000000002",
+          "author": "Ana",
+          "at": "2026-11-26T12:00:00Z",
+          "body": "#import \"/etc/passwd\": *",
+          "mentions": [],
+          "deleted": false
+        },
+        {
+          "id": "00000000000000000000000000000003",
+          "author": "Ana",
+          "at": "2026-11-26T12:00:00Z",
+          "body": "controle:\u0007\u001b[31m vermelho‮",
+          "mentions": [],
+          "deleted": false
+        }
+      ]
+    }
+  }
+}

@@ -34,9 +34,11 @@ import {
   type OutlineItem,
   type PreviewUpdate,
   type ProjectInfo,
+  type ReviewUpdate,
   type SourcePosition,
 } from "./ipc";
 import { mountPanes, type PanesHandle } from "./panes";
+import { mountReview, type ReviewHandle } from "./review/review";
 import { mountCompileNow, type CompileNowHandle } from "./preview/compile-now";
 import { mountPreview, type BlobUrls, type PreviewHandle } from "./preview/preview";
 import { mountSync, offsetOf, type SyncHandle } from "./preview/sync";
@@ -156,7 +158,10 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   locateBtn.disabled = true;
   editorHead.append(el("span", "ws-pane-title", "Editor"), editorPath, locateBtn);
   const editorBox = el("div", "ws-editor");
-  editorCol.append(editorHead, editorBox);
+  // Comentários (004): painel de revisão ao lado do editor, recolhível pelo botão "Revisão".
+  const editorRow = el("div", "ws-editor-row");
+  editorRow.append(editorBox);
+  editorCol.append(editorHead, editorRow);
   // Zoom do código (FR-013c): controles no cabeçalho; atalhos, roda e pinça só na área do editor.
   const editorZoom: EditorZoomHandle = mountEditorZoom({ header: editorHead, target: editorBox, key: null });
   const previewCol = el("div", "ws-col ws-col-preview");
@@ -178,6 +183,24 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
 
   app.append(top, message, exporter.errors, banner, packageBanner, body, status);
   root.replaceChildren(app);
+
+  // Comentários (004, T030/T031): marcas, painel, "Comentar", avisos e preferências.
+  const review: ReviewHandle = mountReview({
+    ipc,
+    dialogParent: app,
+    editor: () => editor,
+    openFile: (path) => openFile(path),
+    notify: (text) => showMessage(text),
+    // No menu, não na barra: a barra de cima não quebra linha e passaria da largura mínima.
+    exportWithComments: {
+      can: () => !exporter.commentsButton.disabled,
+      run: () => void exporter.runWithComments(),
+    },
+  });
+  editorHead.append(review.commentButton, review.toggle);
+  editorRow.append(review.aside);
+  status.insertBefore(review.warnings, compilerEl.previousSibling);
+  aboutBtn.before(review.menu, review.settingsButton);
 
   // Painel "Erros" entre o corpo e a barra de status (FR-006a).
   const problems: ProblemsHandle = mountProblems(app, {
@@ -229,6 +252,11 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   let last: PreviewUpdate | null = null;
   /** Conta as `PreviewUpdate` recebidas: diz se alguma chegou durante a abertura de um projeto. */
   let updateSeq = 0;
+  /** O mesmo para `ReviewUpdate`: o `loaded` do projeto novo chega dentro de open_project (#412). */
+  let lastReview: ReviewUpdate | null = null;
+  let reviewSeq = 0;
+  /** Contadores antes de pedir ao núcleo outro projeto; ver `showProject`. */
+  const mark = () => ({ preview: updateSeq, review: reviewSeq });
   let opening = 0;
   const observers = new Set<(u: PreviewUpdate) => void>();
   const stops: (() => void)[] = [];
@@ -288,6 +316,12 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
         errors === 0 ? " A compilação falhou" : ` ${errors} ${errors === 1 ? "erro" : "erros"} no documento`,
       );
     }
+  }
+
+  function onReviewUpdate(u: ReviewUpdate) {
+    review.onUpdate(u);
+    // A contagem por seção do outline muda com as conversas e com edições (004, FR-013).
+    void outline.refresh();
   }
 
   function onUpdate(u: PreviewUpdate) {
@@ -384,15 +418,17 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   }
 
   /**
-   * `since`: valor de `updateSeq` antes de pedir ao núcleo o projeto. O núcleo já compila o
+   * `since`: contadores (`mark()`) antes de pedir ao núcleo o projeto. O núcleo já compila o
    * projeto novo ao abri-lo, e um erro (sintaxe, pacote indisponível sem rede) volta em poucos
    * ms, antes do diálogo ou de `closeEditor`. Essa atualização é reaplicada depois da limpeza;
-   * sem isso a barra ficava em "Compilando…" para sempre, com ERROS 0.
+   * sem isso a barra ficava em "Compilando…" para sempre, com ERROS 0. O `loaded` da revisão,
+   * com contagens e avisos como `review_json_invalid`, também chega antes e volta igual (#412).
    */
-  async function showProject(next: ProjectInfo, since = updateSeq) {
+  async function showProject(next: ProjectInfo, since = mark()) {
     const ticket = ++opening;
     await closeEditor();
-    const early = updateSeq > since ? last : null;
+    const early = updateSeq > since.preview ? last : null;
+    const earlyReview = reviewSeq > since.review ? lastReview : null;
     info = next;
     last = null;
     problems.update([]);
@@ -400,6 +436,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
     exporter.reset();
     compileNow.reset();
     outline.clear();
+    review.reset();
     // O núcleo recomeça a prévia ao abrir outro projeto: a interface também.
     preview.destroy();
     // O zoom da prévia é lembrado por projeto (FR-013a); `ProjectInfo` não traz o caminho da
@@ -418,6 +455,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
     saveEl.textContent = "";
     saveBtn.disabled = true;
     if (early) onUpdate(early);
+    if (earlyReview) onReviewUpdate(earlyReview);
     renderProject();
     await tree.refresh();
     if (ticket !== opening) return;
@@ -430,7 +468,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
 
   async function openProject() {
     let next: ProjectInfo | null;
-    const since = updateSeq;
+    const since = mark();
     try {
       next = await ipc.openProjectDialog();
     } catch (err) {
@@ -443,7 +481,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
   /** "Novo projeto" (US6): pasta não vazia → aviso `folder_not_empty`, nada muda. */
   async function createProject() {
     let next: ProjectInfo | null;
-    const since = updateSeq;
+    const since = mark();
     try {
       next = await ipc.createProjectDialog();
     } catch (err) {
@@ -506,6 +544,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
       text: opened.text,
       version: opened.version,
       tokenDelayMs: opts.tokenDelayMs,
+      onSelectThread: (id) => review.selectThread(id),
       onError: (err) => {
         if (err.code === CONFLICT) {
           void resolveConflict(path);
@@ -529,6 +568,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
       ),
     });
     editor = handle;
+    review.attachEditor(handle);
     editorZoom.attach(handle.view);
     saveEl.textContent = "Sem alterações";
     saveBtn.disabled = false;
@@ -608,6 +648,16 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
     } catch (err) {
       showError(toIpcError(err));
     }
+    // Núcleo sem comentários (versão antiga ou teste) não impede o resto da área.
+    ipc
+      .subscribeReview((u) => {
+        reviewSeq += 1;
+        lastReview = u;
+        onReviewUpdate(u);
+      })
+      .catch((err: unknown) =>
+      console.warn("comentários: sem assinatura da revisão", err),
+    );
     // Sem permissão de eventos na webview, escutar falha: o resto da área segue funcionando.
     watchExternalChanges(conflictOpts, resolveConflict).then(
       (stop) => stops.push(stop),
@@ -666,6 +716,7 @@ export function mountWorkspace(root: HTMLElement, opts: WorkspaceOptions): Works
       tree.destroy();
       outline.destroy();
       problems.destroy();
+      review.destroy();
       app.remove();
     },
   };

@@ -146,6 +146,14 @@ pub fn self_test_reopened<R: Runtime>(app: AppHandle<R>, text: String) {
     }
 }
 
+/// Preferências do build de teste: `<temp>/prelo-self-test-settings-<pid>/settings.json`, uma
+/// pasta por processo, fora das preferências reais da máquina.
+pub fn settings_path() -> std::path::PathBuf {
+    std::env::temp_dir()
+        .join(format!("prelo-self-test-settings-{}", std::process::id()))
+        .join("settings.json")
+}
+
 /// Abre uma cópia nova da fixture `artigo-basico` como projeto, sem diálogo nativo. No roteiro
 /// de encerramento forçado, abre a cópia de `PRELO_SELF_TEST_CRASH_DIR` ([`crash_project`]).
 #[tauri::command(async)]
